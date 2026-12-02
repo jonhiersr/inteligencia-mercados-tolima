@@ -1,0 +1,32 @@
+# Extracción Web y Peticiones HTTP
+requests>=2.32.4
+beautifulsoup4>=4.13.3
+lxml>=5.4.0
+selenium>=4.28.0
+webdriver-manager>=4.0.2
+
+# Extracción de Datos desde Archivos PDF y Excel
+pdfplumber>=0.11.6
+openpyxl>=3.1.5
+
+# Manipulación de Datos, ETL y Cálculo Numérico (Soporte Python 3.15.2)
+pandas>=3.1.1
+numpy>=2.4.0
+
+# Visualización Interactiva y Despliegue Frontend
+streamlit>=1.44.0
+plotly>=6.0.0
+
+# Utilidades y Control de Tareas
+python-dotenv>=1.1.0
+schedule>=1.2.2
+
+streamlit>=1.44.0
+plotly>=6.0.0
+pandas>=2.2.0
+requests>=2.32.0
+beautifulsoup4>=4.13.0
+lxml>=5.3.0
+pdfplumber>=0.11.6
+openpyxl>=3.1.5
+urllib3>=2.2.0

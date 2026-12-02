@@ -1,0 +1,9 @@
+﻿fecha_captura,categoria_economica,nombre_comercial,unidad_local,mercado,precio_min_kg,precio_medio_kg,precio_max_kg,precio_equivalente_local,variacion_dia,fuente_origen
+2026-11-30,Frutas Tropicales,Aguacate Papelillo / Lorena,Canastilla (22 kg),Corabastos S.A.,1000.0,1000.0,1000.0,22000.0,Estable,CORABASTOS_PDF
+2026-11-30,Frutas Tropicales,Guanábana,Canastilla (20 kg),Corabastos S.A.,1.0,1.0,1.0,20.0,Estable,CORABASTOS_PDF
+2026-11-30,Citricos,Limón Tahití / Común,Bulto (45 kg),Corabastos S.A.,70.0,70.0,70.0,3150.0,Estable,CORABASTOS_PDF
+2026-11-30,Citricos,Naranja Valencia / Tangelo,Bulto (50 kg),Corabastos S.A.,50.0,50.0,50.0,2500.0,Estable,CORABASTOS_PDF
+2026-11-30,Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),Corabastos S.A.,18.0,18.0,18.0,432.0,Estable,CORABASTOS_PDF
+2026-11-30,Transitorios,Plátano Hartón Verde,Racimo (25 kg),Corabastos S.A.,20.0,20.0,20.0,500.0,Estable,CORABASTOS_PDF
+2026-11-30,Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),Corabastos S.A.,1.0,1.0,1.0,22.0,Estable,CORABASTOS_PDF
+2026-11-30,Transitorios,Yuca Armenia / Llanera,Bolsa (30 kg),Corabastos S.A.,30.0,30.0,30.0,900.0,Estable,CORABASTOS_PDF

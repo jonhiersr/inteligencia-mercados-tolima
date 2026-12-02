@@ -21,6 +21,8 @@ if str(BASE_DIR) not in sys.path:
 
 from src.database.db_setup import inicializar_base_datos
 from src.transform.etl_mariquita import PipelineETLMariquita
+from src.transform.analisis_economico import obtener_indicadores_economicos
+
     
 DB_PATH = BASE_DIR / "data" / "database" / "precios_mariquita.db"
 
@@ -241,8 +243,74 @@ def main() -> None:
                 "ℹ️ Actualmente hay datos registrados de **1 sola jornada**. "
                 "A medida que el scraper recolecte boletines diarios, aquí se graficará la curva de tendencia."
             )
+        st.divider()
 
-    # --- SECCIÓN 5: TABLA DETALLADA DE AUDITORÍA ---
+    # --- SECCIÓN 5: ANÁLISIS ECONÓMICO Y PARIDAD EN FINCA ---
+    st.markdown("### 5. Indicadores Económicos: Paridad en Finca y Prima de Calidad")
+    st.caption(
+        "Estimación del precio piso justo en San Sebastián de Mariquita descontando el flete interdepartamental "
+        "y medición del incentivo económico por clasificación poscosecha."
+    )
+
+    costo_flete = st.slider(
+        "Costo estimado de flete desde Mariquita hacia Central Mayorista (COP/kg):",
+        min_value=100,
+        max_value=600,
+        value=280,
+        step=20,
+    )
+
+    df_eco = obtener_indicadores_economicos(costo_flete_kg=float(costo_flete))
+
+    if not df_eco.empty:
+        fila_prod_eco = df_eco[df_eco["nombre_comercial"] == prod_seleccionado]
+        if not fila_prod_eco.empty:
+            paridad_kg = fila_prod_eco["precio_neto_paridad_finca_kg"].iloc[0]
+            paridad_empaque = fila_prod_eco["paridad_empaque_finca_cop"].iloc[0]
+            prima_pct = fila_prod_eco["prima_calidad_pct"].iloc[0]
+
+            e1, e2, e3 = st.columns(3)
+            e1.metric(
+                label="Precio Piso Finca (Kg)",
+                value=formato_cop(paridad_kg),
+                delta=f"-{formato_cop(costo_flete)} flete",
+                delta_color="inverse",
+            )
+            e2.metric(
+                label=f"Paridad {unidad_local} en Finca",
+                value=formato_cop(paridad_empaque),
+                help="Valor mínimo justo que debería recibir el productor en Mariquita",
+            )
+            e3.metric(
+                label="Prima por Calidad Extra",
+                value=f"+{prima_pct:.1f}%",
+                help="Ganancia adicional porcentual frente a Calidad Primera",
+            )
+
+        with st.expander("📊 Ver matriz económica consolidada de todos los productos"):
+            df_vista_eco = df_eco[
+                [
+                    "nombre_comercial",
+                    "unidad_local",
+                    "precio_medio_prom",
+                    "precio_neto_paridad_finca_kg",
+                    "paridad_empaque_finca_cop",
+                    "prima_calidad_pct",
+                ]
+            ].rename(
+                columns={
+                    "nombre_comercial": "Producto",
+                    "unidad_local": "Empaque Local",
+                    "precio_medio_prom": "Mayorista ($/kg)",
+                    "precio_neto_paridad_finca_kg": "Paridad Finca ($/kg)",
+                    "paridad_empaque_finca_cop": "Paridad Empaque ($)",
+                    "prima_calidad_pct": "Prima Calidad (%)",
+                }
+            )
+            st.dataframe(df_vista_eco, use_container_width=True, hide_index=True)
+
+
+    # --- SECCIÓN 6: TABLA DETALLADA DE AUDITORÍA ---
     with st.expander("📋 Ver tabla detallada de registros y fuentes"):
         columnas_vista = [
             "fecha_captura",

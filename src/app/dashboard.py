@@ -21,6 +21,7 @@ if str(BASE_DIR) not in sys.path:
 from src.database.db_setup import inicializar_base_datos
 from src.transform.analisis_economico import obtener_indicadores_economicos
 from src.transform.etl_mariquita import PipelineETLMariquita
+from fpdf import FPDF
 
 DB_PATH = BASE_DIR / "data" / "database" / "precios_mariquita.db"
 
@@ -173,6 +174,221 @@ def generar_texto_informe(
         ]
     )
     return "\n".join(lineas)
+
+def generar_pdf_informe(
+    prod_seleccionado: str,
+    categoria: str,
+    fecha_reciente: pd.Timestamp,
+    unidad_local: str,
+    factor_kg: float,
+    precio_medio_kg: float,
+    precio_empaque_local: float,
+    precio_max_kg: float,
+    precio_min_kg: float,
+    cantidad_empaques: int,
+    ingreso_bruto: float,
+    costo_flete: int,
+    df_ultimo_dia: pd.DataFrame,
+    df_eco: pd.DataFrame,
+) -> bytes:
+    """Construye un informe ejecutivo en PDF institucional listo para descargar."""
+
+    def limpiar_latin1(texto: str) -> str:
+        return str(texto).encode("latin-1", "replace").decode("latin-1")
+
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+
+    # Encabezado institucional
+    pdf.set_fill_color(22, 101, 52)  # Verde institucional oscuro
+    pdf.rect(0, 0, 210, 32, "F")
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 14)
+    pdf.set_xy(10, 8)
+    pdf.cell(0, 7, limpiar_latin1("SISTEMA DE INTELIGENCIA DE MERCADOS AGRÍCOLAS"), ln=True)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_x(10)
+    pdf.cell(
+        0,
+        6,
+        limpiar_latin1(
+            "San Sebastián de Mariquita y Norte del Tolima | Proyecto de Grado UNAD"
+        ),
+        ln=True,
+    )
+
+    # Metadatos del reporte
+    pdf.set_text_color(30, 41, 59)
+    pdf.set_y(38)
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(95, 6, limpiar_latin1(f"Producto Consultado: {prod_seleccionado}"))
+    pdf.cell(
+        95,
+        6,
+        limpiar_latin1(f"Fecha Último Boletín: {fecha_reciente.strftime('%Y-%m-%d')}"),
+        ln=True,
+    )
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(95, 6, limpiar_latin1(f"Categoría: {categoria}"))
+    pdf.cell(
+        95,
+        6,
+        limpiar_latin1(f"Empaque Local: {unidad_local} ({factor_kg:,.1f} kg)"),
+        ln=True,
+    )
+    pdf.cell(
+        0,
+        6,
+        limpiar_latin1(f"Generado el: {datetime.now().strftime('%Y-%m-%d %H:%M')}"),
+        ln=True,
+    )
+    pdf.ln(4)
+
+    # Sección 1: Precios de Referencia
+    pdf.set_fill_color(241, 245, 249)
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.cell(0, 8, limpiar_latin1("  1. PRECIOS DE REFERENCIA MAYORISTA"), fill=True, ln=True)
+    pdf.ln(2)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(95, 6, limpiar_latin1(f"Precio Medio (Kg): {formato_cop(precio_medio_kg)} COP"))
+    pdf.cell(
+        95,
+        6,
+        limpiar_latin1(f"Valor {unidad_local}: {formato_cop(precio_empaque_local)} COP"),
+        ln=True,
+    )
+    pdf.cell(95, 6, limpiar_latin1(f"Calidad Extra (Máx/Kg): {formato_cop(precio_max_kg)} COP"))
+    pdf.cell(
+        95,
+        6,
+        limpiar_latin1(f"Calidad Primera (Mín/Kg): {formato_cop(precio_min_kg)} COP"),
+        ln=True,
+    )
+    pdf.ln(4)
+
+    # Sección 2: Comparativa por Plaza Mayorista
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.cell(0, 8, limpiar_latin1("  2. COMPARATIVA POR PLAZA MAYORISTA"), fill=True, ln=True)
+    pdf.ln(2)
+
+    # Cabecera tabla plazas
+    pdf.set_fill_color(30, 41, 59)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.cell(65, 7, limpiar_latin1("Plaza Mayorista"), border=1, fill=True)
+    pdf.cell(30, 7, limpiar_latin1("Mínimo/Kg"), border=1, fill=True, align="R")
+    pdf.cell(30, 7, limpiar_latin1("Medio/Kg"), border=1, fill=True, align="R")
+    pdf.cell(30, 7, limpiar_latin1("Máximo/Kg"), border=1, fill=True, align="R")
+    pdf.cell(35, 7, limpiar_latin1("Empaque Local"), border=1, fill=True, align="R")
+    pdf.ln()
+
+    pdf.set_text_color(30, 41, 59)
+    pdf.set_font("Helvetica", "", 9)
+    for _, row in df_ultimo_dia.iterrows():
+        pdf.cell(65, 6, limpiar_latin1(str(row["mercado"])[:32]), border=1)
+        pdf.cell(30, 6, formato_cop(row["precio_min_kg"]), border=1, align="R")
+        pdf.cell(30, 6, formato_cop(row["precio_medio_kg"]), border=1, align="R")
+        pdf.cell(30, 6, formato_cop(row["precio_max_kg"]), border=1, align="R")
+        pdf.cell(35, 6, formato_cop(row["precio_equivalente_local"]), border=1, align="R")
+        pdf.ln()
+    pdf.ln(4)
+
+    # Sección 3: Simulación de Venta y Paridad en Finca
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.cell(
+        0,
+        8,
+        limpiar_latin1("  3. SIMULACIÓN DE VENTA Y PARIDAD EN FINCA (MARIQUITA)"),
+        fill=True,
+        ln=True,
+    )
+    pdf.ln(2)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(
+        95,
+        6,
+        limpiar_latin1(
+            f"Carga simulada: {cantidad_empaques} und ({cantidad_empaques * factor_kg:,.1f} kg)"
+        ),
+    )
+    pdf.cell(
+        95,
+        6,
+        limpiar_latin1(f"Ingreso bruto en central: {formato_cop(ingreso_bruto)} COP"),
+        ln=True,
+    )
+    pdf.cell(95, 6, limpiar_latin1(f"Flete estimado: {formato_cop(costo_flete)} COP/kg"))
+
+    if not df_eco.empty:
+        fila_prod = df_eco[df_eco["nombre_comercial"] == prod_seleccionado]
+        if not fila_prod.empty:
+            p_finca_kg = fila_prod["precio_neto_paridad_finca_kg"].iloc[0]
+            p_finca_emp = fila_prod["paridad_empaque_finca_cop"].iloc[0]
+            prima = fila_prod["prima_calidad_pct"].iloc[0]
+            pdf.cell(
+                95,
+                6,
+                limpiar_latin1(f"Precio Piso Finca: {formato_cop(p_finca_kg)} COP/kg"),
+                ln=True,
+            )
+            pdf.cell(
+                95,
+                6,
+                limpiar_latin1(f"Paridad Empaque Finca: {formato_cop(p_finca_emp)} COP"),
+            )
+            pdf.cell(95, 6, limpiar_latin1(f"Prima Calidad Extra: +{prima:.2f}%"), ln=True)
+        else:
+            pdf.ln()
+
+        pdf.ln(4)
+        # Sección 4: Matriz Económica Consolidada
+        pdf.set_font("Helvetica", "B", 11)
+        pdf.cell(
+            0,
+            8,
+            limpiar_latin1("  4. MATRIZ ECONÓMICA CONSOLIDADA (CANASTA MARIQUITA)"),
+            fill=True,
+            ln=True,
+        )
+        pdf.ln(2)
+
+        pdf.set_fill_color(30, 41, 59)
+        pdf.set_text_color(255, 255, 255)
+        pdf.set_font("Helvetica", "B", 8.5)
+        pdf.cell(52, 7, limpiar_latin1("Producto"), border=1, fill=True)
+        pdf.cell(35, 7, limpiar_latin1("Empaque Local"), border=1, fill=True)
+        pdf.cell(26, 7, limpiar_latin1("Mayorista/Kg"), border=1, fill=True, align="R")
+        pdf.cell(26, 7, limpiar_latin1("Finca/Kg"), border=1, fill=True, align="R")
+        pdf.cell(28, 7, limpiar_latin1("Finca/Empaque"), border=1, fill=True, align="R")
+        pdf.cell(23, 7, limpiar_latin1("Prima Extra"), border=1, fill=True, align="R")
+        pdf.ln()
+
+        pdf.set_text_color(30, 41, 59)
+        pdf.set_font("Helvetica", "", 8.5)
+        for _, r in df_eco.iterrows():
+            pdf.cell(52, 6, limpiar_latin1(str(r["nombre_comercial"])[:27]), border=1)
+            pdf.cell(35, 6, limpiar_latin1(str(r["unidad_local"])[:18]), border=1)
+            pdf.cell(26, 6, formato_cop(r["precio_medio_prom"]), border=1, align="R")
+            pdf.cell(26, 6, formato_cop(r["precio_neto_paridad_finca_kg"]), border=1, align="R")
+            pdf.cell(28, 6, formato_cop(r["paridad_empaque_finca_cop"]), border=1, align="R")
+            pdf.cell(23, 6, f"+{r['prima_calidad_pct']:.2f}%", border=1, align="R")
+            pdf.ln()
+
+    pdf.ln(5)
+    pdf.set_font("Helvetica", "I", 8)
+    pdf.set_text_color(100, 116, 139)
+    pdf.cell(
+        0,
+        5,
+        limpiar_latin1(
+            "Fuentes oficiales: DANE - SIPSA y Corporación de Abastos (Corabastos S.A.). "
+            "Herramienta de apoyo comercial para productores rurales."
+        ),
+        ln=True,
+    )
+
+    return bytes(pdf.output())
 
 
 def main() -> None:
@@ -499,17 +715,6 @@ def main() -> None:
             )
             st.dataframe(df_vista_eco, use_container_width=True, hide_index=True)
 
-    # --- SECCIÓN 6: TABLA DETALLADA DE AUDITORÍA ---
-    with st.expander("📋 Ver tabla detallada de registros y fuentes"):
-        df_auditoria = df_prod.copy()
-        df_auditoria["Fecha"] = df_auditoria["fecha_captura"].dt.strftime("%Y-%m-%d")
-        df_auditoria["Mínimo ($/kg)"] = df_auditoria["precio_min_kg"].apply(formato_cop)
-        df_auditoria["Medio ($/kg)"] = df_auditoria["precio_medio_kg"].apply(formato_cop)
-
-
-
-    
-
         # --- SECCIÓN 6: TABLA DETALLADA DE AUDITORÍA ---
     with st.expander("📋 Ver tabla detallada de registros y fuentes"):
         df_auditoria = df_prod.copy()
@@ -569,13 +774,13 @@ def main() -> None:
         df_eco=df_eco,
     )
 
-    col_desc1, col_desc2 = st.columns(2)
+        col_desc1, col_desc2 = st.columns(2)
     with col_desc1:
         st.download_button(
-            label="📄 Descargar Informe Ejecutivo (.TXT)",
-            data=informe_txt.encode("utf-8"),
-            file_name=f"Informe_Mercados_Mariquita_{datetime.now().strftime('%Y%m%d')}.txt",
-            mime="text/plain",
+            label="📕 Descargar Informe Ejecutivo (.PDF)",
+            data=informe_pdf,
+            file_name=f"Informe_Mercados_Mariquita_{datetime.now().strftime('%Y%m%d')}.pdf",
+            mime="application/pdf",
             use_container_width=True,
         )
 

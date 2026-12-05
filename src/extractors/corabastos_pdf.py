@@ -112,15 +112,30 @@ class CorabastosExtractor:
         self, fila: list, nombre_crudo: str, fecha_boletin: str
     ) -> dict | None:
         for id_prod, sinonimos in CATALOGO_MARIQUITA.items():
-            if any(sin in nombre_crudo for sin in sinonimos):                
-                presentacion = f"{str(fila).strip()} ({str(fila).strip()} {str(fila).strip()})"
-                cantidad = self._limpiar_numero(fila) or 1.0
-                precio_extra = self._limpiar_numero(fila)
-                precio_primera = self._limpiar_numero(fila)
-                precio_unidad = self._limpiar_numero(fila)
-                variacion = str(fila).strip() if len(fila) > 7 and fila else "Estable"
+            if any(sin in nombre_crudo for sin in sinonimos):
+                # Filtrar celdas no nulas de la fila para evitar problemas de columnas vacías en el PDF
+                celdas = [re.sub(r"\s+", " ", str(c)).strip() for c in fila if c and str(c).strip()]
+                if len(celdas) < 5:
+                    return None
 
-                if precio_unidad and cantidad > 0:
+                presentacion = f"{celdas[1]} ({celdas[2]} {celdas[3]})" if len(celdas) > 3 else celdas[1]
+                cantidad = self._limpiar_numero(celdas[2]) if len(celdas) > 2 else 1.0
+                if not cantidad or cantidad <= 0:
+                    cantidad = 1.0
+
+                # Extraer únicamente las celdas que tienen formato monetario ($)
+                precios_celdas = [c for c in celdas if "$" in c]
+                if len(precios_celdas) >= 3:
+                    precio_extra = self._limpiar_numero(precios_celdas[0])
+                    precio_primera = self._limpiar_numero(precios_celdas[1])
+                    precio_unidad = self._limpiar_numero(precios_celdas[2])
+                else:
+                    return None
+
+                variacion = celdas[-1] if not "$" in celdas[-1] else "Estable"
+
+                # Validar rango lógico de precio por kilogramo (entre $200 y $80.000 COP)
+                if precio_unidad and 200 <= precio_unidad <= 80000:
                     return {
                         "fecha_captura": fecha_boletin,
                         "id_producto": id_prod,
@@ -134,6 +149,7 @@ class CorabastosExtractor:
                         "fuente_origen": "CORABASTOS_PDF",
                     }
         return None
+
 
     def _procesar_linea_texto(self, linea: str, fecha_boletin: str) -> dict | None:
         linea_upper = linea.upper().strip()

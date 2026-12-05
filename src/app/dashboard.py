@@ -69,112 +69,6 @@ def formato_cop(valor: float) -> str:
         return "$0"
     return f"${valor:,.0f}".replace(",", ".")
 
-
-def generar_texto_informe(
-    prod_seleccionado: str,
-    categoria: str,
-    fecha_reciente: pd.Timestamp,
-    unidad_local: str,
-    factor_kg: float,
-    precio_medio_kg: float,
-    precio_empaque_local: float,
-    precio_max_kg: float,
-    precio_min_kg: float,
-    cantidad_empaques: int,
-    ingreso_bruto: float,
-    costo_flete: int,
-    df_ultimo_dia: pd.DataFrame,
-    df_eco: pd.DataFrame,
-) -> str:
-    """Construye un informe ejecutivo descargable con toda la información presentada."""
-    fecha_generacion = datetime.now().strftime("%Y-%m-%d %H:%M")
-    lineas = [
-        "=========================================================================",
-        "SISTEMA DE INTELIGENCIA DE MERCADOS AGRÍCOLAS - NORTE DEL TOLIMA",
-        "INFORME EJECUTIVO DE PRECIOS MAYORISTAS Y PARIDAD EN FINCA",
-        "San Sebastián de Mariquita, Tolima | Proyecto de Grado UNAD",
-        "=========================================================================",
-        f"Fecha y hora de generación : {fecha_generacion}",
-        f"Fecha último boletín       : {fecha_reciente.strftime('%Y-%m-%d')}",
-        f"Categoría Económica        : {categoria}",
-        f"Producto Consultado        : {prod_seleccionado}",
-        f"Empaque Estándar Local     : {unidad_local} ({factor_kg:,.1f} kg)",
-        "",
-        "-------------------------------------------------------------------------",
-        "1. RESUMEN DE PRECIOS DE REFERENCIA MAYORISTA",
-        "-------------------------------------------------------------------------",
-        f"* Precio Medio Mayorista (Kg)     : {formato_cop(precio_medio_kg)} COP",
-        f"* Valor Equivalente Empaque Local : {formato_cop(precio_empaque_local)} COP ({unidad_local})",
-        f"* Calidad Extra (Máximo/Kg)       : {formato_cop(precio_max_kg)} COP",
-        f"* Calidad Primera (Mínimo/Kg)     : {formato_cop(precio_min_kg)} COP",
-        "",
-        "-------------------------------------------------------------------------",
-        "2. COMPARATIVA POR PLAZA MAYORISTA",
-        "-------------------------------------------------------------------------",
-    ]
-
-    for _, row in df_ultimo_dia.iterrows():
-        lineas.append(
-            f"* {row['mercado']} ({row['fuente_origen']}): "
-            f"Mín {formato_cop(row['precio_min_kg'])} | "
-            f"Medio {formato_cop(row['precio_medio_kg'])} | "
-            f"Máx {formato_cop(row['precio_max_kg'])} /kg "
-            f"-> Empaque: {formato_cop(row['precio_equivalente_local'])}"
-        )
-
-    lineas.extend(
-        [
-            "",
-            "-------------------------------------------------------------------------",
-            "3. SIMULACIÓN DE VENTA Y PARIDAD EN FINCA (MARIQUITA)",
-            "-------------------------------------------------------------------------",
-            f"* Carga simulada                  : {cantidad_empaques} unidades ({cantidad_empaques * factor_kg:,.1f} kg)",
-            f"* Valor bruto en central          : {formato_cop(ingreso_bruto)} COP",
-            f"* Costo estimado de flete         : {formato_cop(costo_flete)} COP/kg",
-        ]
-    )
-
-    if not df_eco.empty:
-        fila_prod = df_eco[df_eco["nombre_comercial"] == prod_seleccionado]
-        if not fila_prod.empty:
-            p_finca_kg = fila_prod["precio_neto_paridad_finca_kg"].iloc[0]
-            p_finca_emp = fila_prod["paridad_empaque_finca_cop"].iloc[0]
-            prima = fila_prod["prima_calidad_pct"].iloc[0]
-            lineas.extend(
-                [
-                    f"* Precio Piso Justo en Finca (Kg) : {formato_cop(p_finca_kg)} COP",
-                    f"* Paridad Empaque en Finca        : {formato_cop(p_finca_emp)} COP ({unidad_local})",
-                    f"* Prima por Calidad Extra         : +{prima:.2f}%",
-                ]
-            )
-
-        lineas.extend(
-            [
-                "",
-                "-------------------------------------------------------------------------",
-                "4. MATRIZ ECONÓMICA CONSOLIDADA (TODOS LOS PRODUCTOS)",
-                "-------------------------------------------------------------------------",
-            ]
-        )
-        for _, r in df_eco.iterrows():
-            lineas.append(
-                f"- {r['nombre_comercial']} [{r['unidad_local']}]: "
-                f"Mayorista {formato_cop(r['precio_medio_prom'])}/kg | "
-                f"Paridad Finca {formato_cop(r['precio_neto_paridad_finca_kg'])}/kg "
-                f"({formato_cop(r['paridad_empaque_finca_cop'])}/empaque) | "
-                f"Prima Calidad +{r['prima_calidad_pct']:.2f}%"
-            )
-
-    lineas.extend(
-        [
-            "",
-            "=========================================================================",
-            "Fuentes oficiales: DANE - SIPSA y Corporación de Abastos (Corabastos S.A.)",
-            "=========================================================================",
-        ]
-    )
-    return "\n".join(lineas)
-
 def generar_pdf_informe(
     prod_seleccionado: str,
     categoria: str,
@@ -750,14 +644,15 @@ def main() -> None:
 
     st.divider()
 
-    # --- SECCIÓN 7: DESCARGA DE INFORME CONSOLIDADO ---
+    
+        # --- SECCIÓN 7: DESCARGA DE INFORME CONSOLIDADO ---
     st.markdown("### 6. Descarga de Informe Ejecutivo")
     st.caption(
-        "Descarga un reporte completo con los precios mayoristas, la comparativa entre plazas, "
+        "Descarga un reporte oficial en PDF con los precios mayoristas, la comparativa entre plazas, "
         "tu simulación de venta y la matriz de paridad en finca para Mariquita."
     )
 
-    informe_txt = generar_texto_informe(
+    informe_pdf = generar_pdf_informe(
         prod_seleccionado=prod_seleccionado,
         categoria=cat_seleccionada,
         fecha_reciente=fecha_reciente,
@@ -774,7 +669,7 @@ def main() -> None:
         df_eco=df_eco,
     )
 
-        col_desc1, col_desc2 = st.columns(2)
+    col_desc1, col_desc2 = st.columns(2)
     with col_desc1:
         st.download_button(
             label="📕 Descargar Informe Ejecutivo (.PDF)",
@@ -795,8 +690,6 @@ def main() -> None:
                 use_container_width=True,
             )
 
+
 if __name__ == "__main__":
     main()
-
-
-

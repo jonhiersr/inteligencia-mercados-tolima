@@ -36,5 +36,5 @@ jobs:
         run: |
           git config --local user.email "jonhiersr@gmail.com"
           git config --local user.name "Jonhier Saavedra"
-          git add -f data/database/precios_mariquita.db data/processed/series_precios_mariquita.csv
+          git add -f data/database/precios_mariquita.db data/processed/series_precios_mariquita.csv data/processed/indicadores_economicos_mariquita.csv
           git diff --quiet && git diff --staged --quiet || (git commit -m "Actualizacion automatica boletines $(date +'%Y-%m-%d')" && git push)

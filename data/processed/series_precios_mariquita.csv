@@ -1,9 +1,19 @@
 ﻿fecha_captura,categoria_economica,nombre_comercial,unidad_local,mercado,precio_min_kg,precio_medio_kg,precio_max_kg,precio_equivalente_local,variacion_dia,fuente_origen
+2026-12-05,Frutas Tropicales,Aguacate Papelillo / Lorena,Canastilla (22 kg),Plaza de Mercado La 21 (SIPSA),12350.0,13000.0,13650.0,286000.0,N/A,DANE_SIPSA
+2026-12-05,Citricos,Limón Tahití / Común,Bulto (45 kg),Plaza de Mercado La 21 (SIPSA),3752.5,3950.0,4147.5,177750.0,N/A,DANE_SIPSA
+2026-12-05,Citricos,Naranja Valencia / Tangelo,Bulto (50 kg),Plaza de Mercado La 21 (SIPSA),1624.5,1710.0,1795.5,85500.0,N/A,DANE_SIPSA
+2026-12-05,Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),Plaza de Mercado La 21 (SIPSA),1923.75,2025.0,2126.25,48600.0,N/A,DANE_SIPSA
+2026-12-05,Transitorios,Plátano Hartón Verde,Racimo (25 kg),Plaza de Mercado La 21 (SIPSA),2533.65,2667.0,2800.35,66675.0,N/A,DANE_SIPSA
+2026-12-05,Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),Plaza de Mercado La 21 (SIPSA),3151.15,3317.0,3482.85,72974.0,N/A,DANE_SIPSA
+2026-12-05,Transitorios,Yuca Armenia / Llanera,Bolsa (30 kg),Plaza de Mercado La 21 (SIPSA),1939.9,2042.0,2144.1,61260.0,N/A,DANE_SIPSA
 2026-12-04,Frutas Tropicales,Aguacate Papelillo / Lorena,Canastilla (22 kg),Corabastos S.A.,6500.0,7000.0,7000.0,154000.0,Estable,CORABASTOS_PDF
 2026-12-04,Frutas Tropicales,Guanábana,Canastilla (20 kg),Corabastos S.A.,4500.0,5000.0,5000.0,100000.0,Estable,CORABASTOS_PDF
 2026-12-04,Citricos,Limón Tahití / Común,Bulto (45 kg),Corabastos S.A.,2071.43,2143.0,2142.86,96435.0,Estable,CORABASTOS_PDF
 2026-12-04,Citricos,Naranja Valencia / Tangelo,Bulto (50 kg),Corabastos S.A.,2900.0,3000.0,3000.0,150000.0,Estable,CORABASTOS_PDF
+2026-12-04,Citricos,Naranja Valencia / Tangelo,Bulto (50 kg),Corabastos S.A.,2200.0,2300.0,2300.0,115000.0,Estable,CORABASTOS_PDF
+2026-12-04,Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),Corabastos S.A.,2000.0,2111.0,2111.11,50664.0,Estable,CORABASTOS_PDF
 2026-12-04,Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),Corabastos S.A.,2111.11,2222.0,2222.22,53328.0,Estable,CORABASTOS_PDF
 2026-12-04,Transitorios,Plátano Hartón Verde,Racimo (25 kg),Corabastos S.A.,2500.0,2750.0,2750.0,68750.0,Estable,CORABASTOS_PDF
 2026-12-04,Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),Corabastos S.A.,3500.0,4000.0,4000.0,88000.0,Estable,CORABASTOS_PDF
+2026-12-04,Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),Corabastos S.A.,2600.0,2800.0,2800.0,61600.0,Estable,CORABASTOS_PDF
 2026-12-04,Transitorios,Yuca Armenia / Llanera,Bolsa (30 kg),Corabastos S.A.,2166.67,2333.0,2333.33,69990.0,Estable,CORABASTOS_PDF

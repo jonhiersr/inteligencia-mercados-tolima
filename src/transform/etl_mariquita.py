@@ -6,6 +6,7 @@ import pandas as pd
 from src.database.db_setup import DB_PATH, inicializar_base_datos, obtener_conexion
 from src.extractors.corabastos_pdf import CorabastosExtractor
 from src.extractors.sipsa_scraper import SipsaExtractor
+from src.transform.analisis_economico import generar_reporte_economico
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
@@ -208,28 +209,6 @@ class PipelineETLMariquita:
             if not df_cora_clean.empty:
                 lotes.append(df_cora_clean)
                 print(f"  -> [OK] Corabastos ({fecha_str}): {len(df_cora_clean)} registros.")
-
-        # # 2. DANE - SIPSA (descarga automática de los reportes vigentes)
-        # print("[2/2] Consultando boletines vigentes DANE - SIPSA...")
-        # sipsa = SipsaExtractor()
-        # enlaces = sipsa.obtener_enlaces_excel()
-        # for url in enlaces:
-            # xl_path = sipsa.descargar_boletin(url)
-            # if xl_path:
-                # df_sipsa_raw = sipsa.procesar_excel_sipsa(xl_path)
-                # df_sipsa_clean = self.transformar_sipsa(df_sipsa_raw)
-                # if not df_sipsa_clean.empty:
-                    # lotes.append(df_sipsa_clean)
-                    # print(f"  -> [OK] SIPSA ({xl_path.name}): {len(df_sipsa_clean)} registros.")
-
-        # if lotes:
-            # df_total = pd.concat(lotes, ignore_index=True)
-            # total_cargados = self.cargar_datos_sqlite(df_total)
-            # ruta_csv = self.exportar_dataset_csv()
-            # print(f"\n[OK] Total registros guardados en SQLite: {total_cargados}")
-            # print(f"[OK] Dataset histórico exportado en: {ruta_csv}")
-        # else:
-            # print("\n[AVISO] No se obtuvieron registros nuevos. Revisa logs/scraper_errors.log")
         
         # 2. DANE - SIPSA (Datos Abiertos Colombia)
         print("[2/2] Consultando precios mayoristas DANE - SIPSA...")
@@ -252,6 +231,19 @@ class PipelineETLMariquita:
             )
             lotes.append(df_sipsa_clean)
             print(f"  -> [OK] DANE-SIPSA: {len(df_sipsa_clean)} registros.")
+        
+        # 3. Consolidación y guardado obligatorio en SQLite + CSV
+        if not lotes:
+            print("[AVISO] No se obtuvieron registros nuevos en esta ejecución.")
+            return
+
+        df_consolidado = pd.concat(lotes, ignore_index=True)
+        total_guardados = self.cargar_datos_sqlite(df_consolidado)
+        ruta_csv = self.exportar_dataset_csv()
+        generar_reporte_economico()
+
+        print(f"\n[OK] Total registros guardados/actualizados en SQLite: {total_guardados}")
+        print(f"[OK] Dataset histórico exportado en: {ruta_csv}")
 
 if __name__ == "__main__":
     etl = PipelineETLMariquita()

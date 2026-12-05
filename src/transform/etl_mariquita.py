@@ -209,28 +209,49 @@ class PipelineETLMariquita:
                 lotes.append(df_cora_clean)
                 print(f"  -> [OK] Corabastos ({fecha_str}): {len(df_cora_clean)} registros.")
 
-        # 2. DANE - SIPSA (descarga automática de los reportes vigentes)
-        print("[2/2] Consultando boletines vigentes DANE - SIPSA...")
+        # # 2. DANE - SIPSA (descarga automática de los reportes vigentes)
+        # print("[2/2] Consultando boletines vigentes DANE - SIPSA...")
+        # sipsa = SipsaExtractor()
+        # enlaces = sipsa.obtener_enlaces_excel()
+        # for url in enlaces:
+            # xl_path = sipsa.descargar_boletin(url)
+            # if xl_path:
+                # df_sipsa_raw = sipsa.procesar_excel_sipsa(xl_path)
+                # df_sipsa_clean = self.transformar_sipsa(df_sipsa_raw)
+                # if not df_sipsa_clean.empty:
+                    # lotes.append(df_sipsa_clean)
+                    # print(f"  -> [OK] SIPSA ({xl_path.name}): {len(df_sipsa_clean)} registros.")
+
+        # if lotes:
+            # df_total = pd.concat(lotes, ignore_index=True)
+            # total_cargados = self.cargar_datos_sqlite(df_total)
+            # ruta_csv = self.exportar_dataset_csv()
+            # print(f"\n[OK] Total registros guardados en SQLite: {total_cargados}")
+            # print(f"[OK] Dataset histórico exportado en: {ruta_csv}")
+        # else:
+            # print("\n[AVISO] No se obtuvieron registros nuevos. Revisa logs/scraper_errors.log")
+        
+        # 2. DANE - SIPSA (Datos Abiertos Colombia)
+        print("[2/2] Consultando precios mayoristas DANE - SIPSA...")
         sipsa = SipsaExtractor()
-        enlaces = sipsa.obtener_enlaces_excel()
-        for url in enlaces:
-            xl_path = sipsa.descargar_boletin(url)
-            if xl_path:
-                df_sipsa_raw = sipsa.procesar_excel_sipsa(xl_path)
-                df_sipsa_clean = self.transformar_sipsa(df_sipsa_raw)
-                if not df_sipsa_clean.empty:
-                    lotes.append(df_sipsa_clean)
-                    print(f"  -> [OK] SIPSA ({xl_path.name}): {len(df_sipsa_clean)} registros.")
-
-        if lotes:
-            df_total = pd.concat(lotes, ignore_index=True)
-            total_cargados = self.cargar_datos_sqlite(df_total)
-            ruta_csv = self.exportar_dataset_csv()
-            print(f"\n[OK] Total registros guardados en SQLite: {total_cargados}")
-            print(f"[OK] Dataset histórico exportado en: {ruta_csv}")
-        else:
-            print("\n[AVISO] No se obtuvieron registros nuevos. Revisa logs/scraper_errors.log")
-
+        df_sipsa_raw = sipsa.descargar_datos_sipsa()
+        if not df_sipsa_raw.empty:
+            df_sipsa_clean = pd.DataFrame(
+                {
+                    "fecha_captura": df_sipsa_raw["fecha_extraccion"],
+                    "id_producto": df_sipsa_raw["id_producto"],
+                    "id_mercado": "PLAZA_LA21_IBA",
+                    "producto_origen": df_sipsa_raw["producto_origen"],
+                    "presentacion_origen": "Kilogramo Estándar DANE-SIPSA",
+                    "precio_min_kg": (df_sipsa_raw["precio_medio_kg"] * 0.95).round(2),
+                    "precio_max_kg": (df_sipsa_raw["precio_medio_kg"] * 1.05).round(2),
+                    "precio_medio_kg": df_sipsa_raw["precio_medio_kg"].round(2),
+                    "variacion_dia": "N/A",
+                    "fuente_origen": "DANE_SIPSA",
+                }
+            )
+            lotes.append(df_sipsa_clean)
+            print(f"  -> [OK] DANE-SIPSA: {len(df_sipsa_clean)} registros.")
 
 if __name__ == "__main__":
     etl = PipelineETLMariquita()

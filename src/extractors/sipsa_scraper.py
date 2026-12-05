@@ -1,5 +1,5 @@
 import logging
-import time
+import re
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urljoin
@@ -40,11 +40,10 @@ CATALOGO_MARIQUITA: dict[str, list[str]] = {
     "AGR_CAC_01": ["CACAO SECO", "CACAO"],
 }
 
-
 class SipsaExtractor:
     def __init__(self) -> None:
-        self.base_url = (
-            "https://dane.gov.co"
+        self.url_portal = (
+            "https://www.dane.gov.co/index.php/estadisticas-por-tema/"
             "agropecuario/sistema-de-informacion-de-precios-sipsa/"
             "componente-precios-mayoristas"
         )
@@ -56,85 +55,121 @@ class SipsaExtractor:
             )
         }
 
-    def obtener_enlaces_excel(self) -> list[str]:
-        try:
-            response = requests.get(
-                self.base_url, headers=self.headers, timeout=20, verify=False
-            )
-            response.raise_for_status()
-            soup = BeautifulSoup(response.text, "lxml")
-
-            enlaces_xlsx: list[str] = []
-            for etiqueta_a in soup.find_all("a", href=True):
-                href: str = etiqueta_a["href"]
-                if href.lower().endswith((".xlsx", ".xls")):
-                    url_completa = urljoin(self.base_url, href)
-                    if url_completa not in enlaces_xlsx:
-                        enlaces_xlsx.append(url_completa)
-
-            logging.info(f"Enlaces Excel encontrados en SIPSA: {len(enlaces_xlsx)}")
-            return enlaces_xlsx[:3]
-        except Exception as e:
-            logging.error(f"Error consultando portal DANE-SIPSA: {e}")
-            return []
-
-    def descargar_boletin(self, url: str) -> Path | None:
-        try:
-            time.sleep(1)
-            nombre_archivo = url.split("/")[-1].split("?")[0]
-            fecha_hoy = datetime.now().strftime("%Y%m%d")
-            ruta_destino = RAW_DIR / f"SIPSA_{fecha_hoy}_{nombre_archivo}"
-
-            if ruta_destino.exists():
-                return ruta_destino
-
-            resp = requests.get(url, headers=self.headers, timeout=30, verify=False)
-            resp.raise_for_status()
-            ruta_destino.write_bytes(resp.content)
-            logging.info(f"Descarga SIPSA exitosa: {ruta_destino.name}")
-            return ruta_destino
-        except Exception as e:
-            logging.error(f"Fallo descargando {url}: {e}")
-            return None
-
-    def procesar_excel_sipsa(self, ruta_excel: Path) -> pd.DataFrame:
-        registros_filtrados = []
+    def descargar_datos_sipsa(self) -> pd.DataFrame:
+        """Extrae el enlace 'Anexo' (.xlsx) más reciente del portal DANE-SIPSA y filtra Tolima/Bogotá."""
         fecha_actual = datetime.now().strftime("%Y-%m-%d")
         try:
-            archivo_xl = pd.ExcelFile(ruta_excel, engine="openpyxl")
-            for hoja in archivo_xl.sheet_names:
-                df = archivo_xl.parse(hoja)
-                if df.empty:
-                    continue
-                df_str = df.astype(str).apply(lambda col: col.str.upper())
+            resp = requests.get(
+                self.url_portal, headers=self.headers, timeout=25, verify=False
+            )
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.text, "lxml")
 
-                for id_prod, sinonimos in CATALOGO_MARIQUITA.items():
-                    patron = "|".join(sinonimos)
-                    coincidencias = df[
-                        df_str.apply(
-                            lambda fila: fila.str.contains(patron, regex=True).any(),
-                            axis=1,
-                        )
-                    ].copy()
+            enlaces_anexos: list[str] = []
+            for a in soup.find_all("a", href=True):
+                href = a["href"].strip()
+                texto = a.get_text(strip=True).lower()
+                if href.lower().endswith((".xlsx", ".xls")) and (
+                    "anexo" in texto or "anexo" in href.lower() or "sipsa" in href.lower()
+                ):
+                    url_abs = urljoin(self.url_portal, href)
+                    if url_abs not in enlaces_anexos:
+                        enlaces_anexos.append(url_abs)
 
-                    if not coincidencias.empty:
-                        coincidencias["id_producto"] = id_prod
-                        coincidencias["fuente_origen"] = "DANE_SIPSA"
-                        coincidencias["fecha_extraccion"] = fecha_actual
-                        registros_filtrados.append(coincidencias)
+            if not enlaces_anexos:
+                logging.warning("No se encontraron enlaces Excel de Anexo en DANE-SIPSA.")
+                return pd.DataFrame()
 
-            if registros_filtrados:
-                return pd.concat(registros_filtrados, ignore_index=True)
-            return pd.DataFrame()
+            # Descargar el Anexo más reciente (primer enlace de la tabla)
+            url_reciente = enlaces_anexos[0]
+            nombre_archivo = url_reciente.split("/")[-1].split("?")[0]
+            ruta_xl = RAW_DIR / f"SIPSA_{nombre_archivo}"
+
+            if not ruta_xl.exists():
+                r_xl = requests.get(
+                    url_reciente, headers=self.headers, timeout=30, verify=False
+                )
+                r_xl.raise_for_status()
+                ruta_xl.write_bytes(r_xl.content)
+                logging.info(f"Descarga SIPSA exitosa: {nombre_archivo}")
+
+            return self._parsear_anexo_excel(ruta_xl, fecha_actual)
+
         except Exception as e:
-            logging.error(f"Error procesando Excel {ruta_excel.name}: {e}")
+            logging.error(f"Error extrayendo Anexo DANE-SIPSA: {e}")
             return pd.DataFrame()
 
-if __name__ == "__main__":
-    extractor = SipsaExtractor()
-    enlaces = extractor.obtener_enlaces_excel()
-    for link in enlaces:
-        archivo = extractor.descargar_boletin(link)
-        if archivo:
-            datos = extractor.procesar_excel_sipsa(archivo)
-            print(f"Registros extraídos de {archivo.name}: {len(datos)}")
+    def _parsear_anexo_excel(self, ruta_xl: Path, fecha_defecto: str) -> pd.DataFrame:
+        registros = []
+        # Extraer fecha del nombre del archivo si existe (ej. 04dic2026 o 20261204)
+        fecha_archivo = fecha_defecto
+        match_iso = re.search(r"(202\d)[-_]?(\d{2})[-_]?(\d{2})", ruta_xl.name)
+        if match_iso:
+            fecha_archivo = f"{match_iso.group(1)}-{match_iso.group(2)}-{match_iso.group(3)}"
+
+        xl = pd.ExcelFile(ruta_xl, engine="openpyxl")
+        for hoja in xl.sheet_names:
+            df_raw = xl.parse(hoja, header=None)
+            if df_raw.empty or len(df_raw) < 5:
+                continue
+
+            # Buscar la fila de encabezados donde aparezca "Producto" o "Mercado"
+            fila_header = None
+            for idx, row in df_raw.head(15).iterrows():
+                fila_txt = " ".join(row.dropna().astype(str)).upper()
+                if "PRODUCTO" in fila_txt and ("MERCADO" in fila_txt or "PRECIO" in fila_txt):
+                    fila_header = idx
+                    break
+
+            if fila_header is None:
+                continue
+
+            df = xl.parse(hoja, header=fila_header)
+            df.columns = [str(c).upper().strip() for c in df.columns]
+
+            col_prod = next((c for c in df.columns if "PRODUCTO" in c), None)
+            col_merc = next((c for c in df.columns if "MERCADO" in c or "CIUDAD" in c), None)
+            col_precio = next(
+                (c for c in df.columns if "PRECIO" in c or "MEDIO" in c or "PROMEDIO" in c),
+                None,
+            )
+
+            if not (col_prod and col_precio):
+                continue
+
+            # Filtrar prioritariamente Ibagué (Plaza La 21)
+            if col_merc:
+                df_iba = df[
+                    df[col_merc].astype(str).str.upper().str.contains("IBAGUE|IBAGUÉ", regex=True, na=False)
+                ].copy()
+                if not df_iba.empty:
+                    df = df_iba
+
+            df["prod_upper"] = df[col_prod].astype(str).str.upper().str.strip()
+            df["precio_num"] = pd.to_numeric(
+                df[col_precio].astype(str).str.replace(r"[^\d.]", "", regex=True),
+                errors="coerce",
+            )
+
+            for id_prod, sinonimos in CATALOGO_MARIQUITA.items():
+                patron = "|".join(sinonimos)
+                coinc = df[df["prod_upper"].str.contains(patron, regex=True, na=False)].copy()
+                coinc = coinc.dropna(subset=["precio_num"])
+                coinc = coinc[(coinc["precio_num"] >= 200) & (coinc["precio_num"] <= 80000)]
+
+                if not coinc.empty:
+                    fila_top = coinc.iloc[0]
+                    registros.append(
+                        {
+                            "fecha_extraccion": fecha_archivo,
+                            "id_producto": id_prod,
+                            "producto_origen": fila_top["prod_upper"],
+                            "precio_medio_kg": float(fila_top["precio_num"]),
+                        }
+                    )
+
+        if registros:
+            df_res = pd.DataFrame(registros).drop_duplicates(subset=["id_producto"])
+            logging.info(f"Anexo DANE-SIPSA procesado ({ruta_xl.name}): {len(df_res)} productos.")
+            return df_res
+        return pd.DataFrame()

@@ -87,11 +87,11 @@ def main() -> None:
             st.cache_data.clear()
             df = cargar_datos_mercado()
             
-        #st.warning(
-        #    "⚠️ Aún no hay datos cargados en la base de datos. "
-        #    "Ejecuta primero el pipeline ETL (`python -m src.transform.etl_mariquita`)."
-        #)
-        #st.stop()
+        st.warning(
+            "⚠️ Aún no hay datos cargados en la base de datos. "
+            "Ejecuta primero el pipeline ETL (`python -m src.transform.etl_mariquita`)."
+        )
+        st.stop()
     
         
 
@@ -113,16 +113,19 @@ def main() -> None:
 
     df_prod = df_filtrado[df_filtrado["nombre_comercial"] == prod_seleccionado].copy()
 
-    # Obtener la fecha más reciente disponible para este producto
-    fecha_reciente = df_prod["fecha_captura"].max()
-    df_ultimo_dia = df_prod[df_prod["fecha_captura"] == fecha_reciente]
+        # Obtener el último registro disponible POR CADA MERCADO para garantizar comparación simultánea
+    idx_ultimos = df_prod.groupby("mercado")["fecha_captura"].idxmax()
+    df_ultimo_dia = df_prod.loc[idx_ultimos].sort_values("mercado").copy()
+    fecha_reciente = df_ultimo_dia["fecha_captura"].max()
 
     unidad_local = df_ultimo_dia["unidad_local"].iloc[0]
     factor_kg = df_ultimo_dia["factor_conversion_kg"].iloc[0]
+    plazas_activas = " vs. ".join(df_ultimo_dia["mercado"].unique())
 
     st.info(
-        f"📅 **Último reporte registrado:** {fecha_reciente.strftime('%Y-%m-%d')} | "
-        f"**Empaque estándar en Mariquita:** {unidad_local}"
+        f"📅 **Último reporte:** {fecha_reciente.strftime('%Y-%m-%d')} | "
+        f"🏪 **Plazas comparadas:** {plazas_activas} | "
+        f"📦 **Empaque Mariquita:** {unidad_local}"
     )
 
     # --- SECCIÓN 2: INDICADORES CLAVE (KPIs) ---
@@ -168,7 +171,7 @@ def main() -> None:
             value=10,
             step=1,
         )
-    
+
     with col_sim2:
         peso_total_kg = cantidad_empaques * factor_kg
         ingreso_bruto_central = peso_total_kg * precio_medio_kg
@@ -185,12 +188,41 @@ def main() -> None:
     tab1, tab2 = st.tabs(["📊 Comparativa por Mercado", "📈 Serie Histórica"])
 
     with tab1:
-        df_grafico = df_ultimo_dia.rename(
-            columns={
-                "precio_min_kg": "Calidad Primera (Mín)",
-                "precio_medio_kg": "Precio Medio",
-                "precio_max_kg": "Calidad Extra (Máx)",
-            }
+        # Mostrar tarjetas comparativas individuales por plaza si hay más de un mercado
+        if len(df_ultimo_dia) > 1:
+            cols_plazas = st.columns(len(df_ultimo_dia))
+            precio_ref_max = df_ultimo_dia["precio_medio_kg"].max()
+            for idx_col, (_, fila_m) in enumerate(df_ultimo_dia.iterrows()):
+                brecha = fila_m["precio_medio_kg"] - precio_ref_max
+                etiqueta_delta = (
+                    "Mejor cotización"
+                    if brecha == 0
+                    else f"{formato_cop(brecha)} vs. mejor plaza"
+                )
+                cols_plazas[idx_col].metric(
+                    label=f"🏪 {fila_m['mercado']} ({fila_m['fecha_captura'].strftime('%m-%d')})",
+                    value=f"{formato_cop(fila_m['precio_medio_kg'])} /kg",
+                    delta=etiqueta_delta,
+                    delta_color="normal" if brecha == 0 else "inverse",
+                )
+
+        # Agrupar por mercado por si existen varias variedades del mismo producto ese día
+        df_grafico = (
+            df_ultimo_dia.groupby("mercado", as_index=False)
+            .agg(
+                {
+                    "precio_min_kg": "min",
+                    "precio_medio_kg": "mean",
+                    "precio_max_kg": "max",
+                }
+            )
+            .rename(
+                columns={
+                    "precio_min_kg": "Calidad Primera (Mín)",
+                    "precio_medio_kg": "Precio Medio",
+                    "precio_max_kg": "Calidad Extra (Máx)",
+                }
+            )
         )
 
         fig_barras = px.bar(
@@ -198,29 +230,63 @@ def main() -> None:
             x="mercado",
             y=["Calidad Primera (Mín)", "Precio Medio", "Calidad Extra (Máx)"],
             barmode="group",
-            text_auto=",.0f",
-            title=f"Cotización por Calidad y Plaza - {prod_seleccionado} ($/kg)",
+            text_auto="$,.0f",
+            title=f"Comparativa de Precios por Calidad y Plaza — {prod_seleccionado}",
             labels={
                 "value": "Precio por Kg (COP)",
-                "mercado": "Plaza Mayorista",
-                "variable": "Referencia de Calidad",
+                "mercado": "",
+                "variable": "Calidad:",
             },
-            color_discrete_sequence=["#95a5a6", "#2ecc71", "#27ae60"],
+            color_discrete_map={
+                "Calidad Primera (Mín)": "#64748b",  # Gris pizarra profesional
+                "Precio Medio": "#0ea5e9",           # Azul brillante para contraste claro
+                "Calidad Extra (Máx)": "#10b981",    # Verde esmeralda para calidad superior
+            },
+        )
+
+        # Ajustar el rango del eje Y con 18% de margen superior para que no se corten las etiquetas
+        techo_y = df_grafico[["Calidad Primera (Mín)", "Precio Medio", "Calidad Extra (Máx)"]].max().max() * 1.18
+
+        fig_barras.update_traces(
+            textposition="outside",
+            textfont=dict(size=13, color="white", family="Arial Black"),
+            marker_line_color="rgba(255,255,255,0.25)",
+            marker_line_width=1.2,
+            cliponaxis=False,
         )
 
         fig_barras.update_layout(
+            bargap=0.35,        # Espaciado elegante entre mercados
+            bargroupgap=0.12,   # Separación limpia entre barras de calidad
+            height=440,
+            plot_bgcolor="rgba(0,0,0,0)",
+            paper_bgcolor="rgba(0,0,0,0)",
+            title=dict(font=dict(size=17, color="#f8fafc"), x=0.01),
             legend=dict(
-                bgcolor="rgba(0,0,0,0)",
+                bgcolor="rgba(30, 41, 59, 0.75)",
+                bordercolor="rgba(148, 163, 184, 0.3)",
+                borderwidth=1,
                 font=dict(color="white", size=12),
                 orientation="h",
                 yanchor="bottom",
-                y=1.02,
+                y=1.03,
                 xanchor="right",
                 x=1,
             ),
-            yaxis_tickformat="$,.0f",
+            xaxis=dict(
+                tickfont=dict(size=14, color="#f8fafc"),
+                showgrid=False,
+            ),
+            yaxis=dict(
+                tickformat="$,.0f",
+                range=[0, techo_y],
+                gridcolor="rgba(148, 163, 184, 0.15)",
+                tickfont=dict(size=12, color="#cbd5e1"),
+            ),
+            margin=dict(t=85, b=40, l=60, r=30),
         )
         st.plotly_chart(fig_barras, use_container_width=True)
+
 
     with tab2:
         if df_prod["fecha_captura"].nunique() > 1:

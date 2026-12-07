@@ -2,8 +2,8 @@
 
 [![Actualizar Precios](https://shields.io)](.github/workflows/actualizar_precios.yml)
 [![Python 3.11+](https://shields.io)](https://python.org)
-[![Streamlit App](https://shields.io)](https://streamlit.io)
-[![UNAD](https://shields.io)]()
+[![Streamlit App](https://shields.io)](https://inteligencia-mercados-tolima-norte.streamlit.app/)
+![UNAD](https://shields.io)
 
 Herramienta de analítica de datos e inteligencia comercial diseñada para reducir las asimetrías de información de precios en el sector agropecuario de **San Sebastián de Mariquita y el Norte del Tolima (Colombia)**.
 

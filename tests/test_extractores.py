@@ -24,11 +24,34 @@ def test_corabastos_cantidad_decimal_no_se_infla():
     assert r["precio_max_kg"] == 10000.0  # 25.000 / 2,5 (antes dividía entre 25)
 
 
-def test_corabastos_linea_texto_no_inventa_rango():
+def test_corabastos_texto_real_panela_pagina_4():
+    """Línea real del boletín del 4-dic-2026 que la extracción por tablas no capturaba."""
     ext = CorabastosExtractor()
-    r = ext._procesar_linea_texto("YUCA ARMENIA $ 70.000 $ 65.000 $ 2.333 ESTABLE", "2026-12-04")
-    assert r["precio_medio_kg"] == 2333.0
-    assert r["precio_min_kg"] is None and r["precio_max_kg"] is None
+    r = ext._procesar_linea_texto("PANELA CAJA 20 CAJA $90,000 $90,000 $4,500 ESTABLE", "2026-12-04")
+    assert r["id_producto"] == "AGR_PAN_01"
+    assert (r["precio_min_kg"], r["precio_max_kg"], r["precio_medio_kg"]) == (4500.0, 4500.0, 4500.0)
+    assert r["producto_origen"] == "PANELA" and r["variacion_dia"] == "Estable"
+
+
+def test_corabastos_texto_real_aguacate_hass_pagina_7():
+    ext = CorabastosExtractor()
+    linea = "AGUACATE HASS X TONELADA TONELADA 1000 TONELADA $7,000,000 $6,500,000 $7,000 ESTABLE"
+    r = ext._procesar_linea_texto(linea, "2026-12-04")
+    assert r["id_producto"] == "FRU_AGU_02"
+    assert (r["precio_min_kg"], r["precio_max_kg"], r["precio_medio_kg"]) == (6500.0, 7000.0, 6750.0)
+
+
+def test_corabastos_texto_nombre_partido_en_dos_lineas():
+    ext = CorabastosExtractor()
+    texto = "AGUACATE PIELES VERDES X\nTONELADA TONELADA 1000 TONELADA $7,000,000 $6,500,000 $7,000 ESTABLE"
+    registros = ext._procesar_texto_pagina(texto, "2026-12-04")
+    assert len(registros) == 1 and registros[0]["id_producto"] == "FRU_AGU_01"
+
+
+def test_corabastos_texto_ignora_lineas_sin_interes():
+    ext = CorabastosExtractor()
+    texto = "BOLETIN DIARIO DE PRECIOS\nCEBOLLA CABEZONA BULTO 50 BULTO $100,000 $95,000 $2,000 ESTABLE\nNARANJA ARMENIA BULTO 50 BULTO $90,000 $85,000 $1,800 ESTABLE"
+    assert ext._procesar_texto_pagina(texto, "2026-12-04") == []
 
 
 def _excel_sipsa(ruta: Path, con_encabezado: bool) -> None:
@@ -74,3 +97,16 @@ def test_sipsa_sin_encabezado_no_inventa_min_max():
         df = SipsaExtractor()._parsear_excel_sipsa(ruta, "2000-01-01")
     assert not df.empty
     assert df["precio_min_kg"].isna().all() and df["precio_max_kg"].isna().all()
+
+
+def test_corabastos_fila_real_aguacate_pieles_verdes_por_tonelada():
+    """Fila real del boletín: cantidad 1000 (kg) y precios con coma como separador de miles."""
+    ext = CorabastosExtractor()
+    fila = ['AGUACATE PIELES VERDES X\nTONELADA', None, None, 'TONELADA', None, None, '1000', None, None,
+            'TONELADA', None, None, '$7,000,000', None, None, '$6,500,000', None, None, '$7,000', None, None,
+            'Estable', None, None]
+    nombre = " ".join(str(fila[0]).split()).upper()
+    r = ext._procesar_fila_tabla(fila, nombre, "2026-12-05")
+    assert r["id_producto"] == "FRU_AGU_01"
+    assert (r["precio_min_kg"], r["precio_max_kg"], r["precio_medio_kg"]) == (6500.0, 7000.0, 6750.0)
+    assert r["variacion_dia"] == "Estable"

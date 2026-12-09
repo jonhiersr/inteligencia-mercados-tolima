@@ -7,14 +7,33 @@ def test_aguacate_hass_no_cae_en_aguacate_generico():
     assert clasificar_producto("Aguacate Hass kg")[0] == "FRU_AGU_02"
 
 
-def test_aguacate_papelillo_y_generico():
+def test_aguacate_papelillo_y_pieles_verdes():
     assert clasificar_producto("AGUACATE PAPELILLO")[0] == "FRU_AGU_01"
-    assert clasificar_producto("AGUACATE")[0] == "FRU_AGU_01"
+    assert clasificar_producto("AGUACATE PIELES VERDES X TONELADA")[0] == "FRU_AGU_01"
+
+
+def test_variedades_cercanas_no_se_cuelan():
+    # Sin sinónimos genéricos: estas variedades NO son el producto monitoreado.
+    assert clasificar_producto("AGUACATE CHOQUETTE") is None
+    assert clasificar_producto("NARANJA ARMENIA") is None
+    assert clasificar_producto("PAPAYA TAINUNG") is None
+    assert clasificar_producto("PLATANO COLICERO") is None
+    assert clasificar_producto("TOMATE MILANO") is None
+    assert clasificar_producto("NARANJA VALENCIA")[0] == "FRU_NAR_01"
+    assert clasificar_producto("PLATANO HARTON")[0] == "TUB_PLA_01"
+
+
+def test_variedad_en_radar_para_el_log():
+    from src.catalogo import es_variedad_en_radar
+    assert es_variedad_en_radar("NARANJA ARMENIA") is True
+    assert es_variedad_en_radar("AGUACATE HASS") is False  # ya está en el catálogo
+    assert es_variedad_en_radar("CEBOLLA CABEZONA") is False
 
 
 def test_tildes_y_plurales():
     assert clasificar_producto("GUANÁBANA")[0] == "FRU_GUA_01"
-    assert clasificar_producto("LIMONES TAHITI")[0] == "FRU_LIM_01"
+    assert clasificar_producto("Limón Tahití")[0] == "FRU_LIM_01"
+    assert clasificar_producto("GUANÁBANAS")[0] == "FRU_GUA_01"
 
 
 def test_exclusiones():

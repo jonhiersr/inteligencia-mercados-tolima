@@ -1,116 +1,106 @@
 import logging
-import re
-import unicodedata
+import time
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urljoin
 
 import pandas as pd
-import requests
-import urllib3
 from bs4 import BeautifulSoup
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+from src.catalogo import clasificar_producto
+from src.utils import RAW_DIR, configurar_logging, detectar_fecha, normalizar_texto, parsear_numero, solicitar
 
-BASE_DIR = Path(__file__).resolve().parents[2]
-RAW_DIR = BASE_DIR / "data" / "raw"
-LOG_DIR = BASE_DIR / "logs"
+configurar_logging()
+logger = logging.getLogger(__name__)
 
-RAW_DIR.mkdir(parents=True, exist_ok=True)
-LOG_DIR.mkdir(parents=True, exist_ok=True)
+PRECIO_MIN_VALIDO = 200.0
+PRECIO_MAX_VALIDO = 80000.0
+HORAS_CACHE_EXCEL = 6
 
-logging.basicConfig(
-    filename=LOG_DIR / "scraper_errors.log",
-    level=logging.INFO,
-    format="%(asctime)s - [SIPSA_SCRAPER] - %(levelname)s - %(message)s",
-    encoding="utf-8",
+CIUDADES_SIPSA = (
+    "ARMENIA", "BARRANQUILLA", "BOGOTA", "BUCARAMANGA", "CALI", "CARTAGENA", "CUCUTA",
+    "MANIZALES", "MEDELLIN", "MONTERIA", "NEIVA", "PASTO", "PEREIRA", "POPAYAN",
+    "SANTA MARTA", "SINCELEJO", "TUNJA", "VALLEDUPAR", "VILLAVICENCIO",
 )
 
-CATALOGO_MARIQUITA: dict[str, list[str]] = {
-    "FRU_MAN_01": ["MANGOSTINO", "MANGOSTIN"],
-    "FRU_AGU_01": ["AGUACATE PAPELILLO", "AGUACATE LORENA", "AGUACATE COMUN", "AGUACATE PIELES VERDES", "AGUACATE"],
-    "FRU_AGU_02": ["AGUACATE HASS"],
-    "FRU_GUA_01": ["GUANABANA"],
-    "FRU_PAP_01": ["PAPAYA MARADOL", "PAPAYA MELONA", "PAPAYA HAWAIANA", "PAPAYA"],
-    "FRU_LIM_01": ["LIMON TAHITI", "LIMON COMUN", "LIMON"],
-    "FRU_NAR_01": ["NARANJA VALENCIA", "NARANJA", "TANGELO"],
-    "TUB_PLA_01": ["PLATANO HARTON VERDE", "PLATANO HARTON", "PLATANO"],
-    "TUB_YUC_01": ["YUCA ARMENIA", "YUCA LLANERA", "YUCA"],
-    "HOR_TOM_01": ["TOMATE CHONTO", "TOMATE LARGA VIDA", "TOMATE"],
-    "AGR_PAN_01": ["PANELA REDONDA", "PANELA CUADRADA", "PANELA"],
-    "AGR_CAC_01": ["CACAO SECO", "CACAO"],
-}
+COLUMNAS_SALIDA = [
+    "fecha_extraccion", "id_producto", "producto_origen",
+    "precio_min_kg", "precio_max_kg", "precio_medio_kg",
+]
 
 
-def normalizar_texto(texto: str) -> str:
-    """Elimina tildes y pasa a mayúsculas."""
-    s = unicodedata.normalize("NFD", str(texto))
-    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
-    return re.sub(r"\s+", " ", s).upper().strip()
+def _es_numero(valor: object) -> bool:
+    return isinstance(valor, (int, float)) and not isinstance(valor, bool) and pd.notna(valor)
+
+
+def _valor_precio(valor: object) -> float | None:
+    """Número válido de precio por kg (o None si está fuera de rango o no es número)."""
+    num = valor if _es_numero(valor) else parsear_numero(valor)
+    if num is None:
+        return None
+    return float(num) if PRECIO_MIN_VALIDO <= num <= PRECIO_MAX_VALIDO else None
 
 
 class SipsaExtractor:
     def __init__(self) -> None:
+        RAW_DIR.mkdir(parents=True, exist_ok=True)
         self.url_portal = (
             "https://www.dane.gov.co/index.php/estadisticas-por-tema/"
             "agropecuario/sistema-de-informacion-de-precios-sipsa/"
             "componente-precios-mayoristas"
         )
-        self.headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/130.0.0.0 Safari/537.36"
-            )
-        }
 
+    # ------------------------------------------------------------------ descarga
     def descargar_datos_sipsa(self) -> pd.DataFrame:
-        """Descarga los primeros archivos Excel (Anexo / Informes por ciudades) del DANE-SIPSA."""
-        fecha_actual = datetime.now().strftime("%Y-%m-%d")
+        """Descarga los primeros anexos Excel del DANE-SIPSA y devuelve los precios de Ibagué."""
+        fecha_defecto = datetime.now().strftime("%Y-%m-%d")
         try:
-            resp = requests.get(
-                self.url_portal, headers=self.headers, timeout=25, verify=False
-            )
+            resp = solicitar(self.url_portal, timeout=25)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
 
-            enlaces_excel: list[str] = []
+            enlaces: list[str] = []
             for a in soup.find_all("a", href=True):
                 href = a["href"].strip()
                 if ".xlsx" in href.lower() or ".xls" in href.lower():
                     url_abs = urljoin(self.url_portal, href)
-                    if url_abs not in enlaces_excel:
-                        enlaces_excel.append(url_abs)
+                    if url_abs not in enlaces:
+                        enlaces.append(url_abs)
 
-            if not enlaces_excel:
-                logging.warning("No se encontraron enlaces Excel en el portal DANE-SIPSA.")
-                return pd.DataFrame()
+            if not enlaces:
+                logger.warning("No se encontraron enlaces Excel en el portal DANE-SIPSA.")
+                return pd.DataFrame(columns=COLUMNAS_SALIDA)
 
-            # Revisar los 3 primeros archivos Excel recientes (Anexo e Informes por ciudades)
-            for url_xl in enlaces_excel[:3]:
-                nombre_archivo = url_xl.split("/")[-1].split("?")[0]
-                ruta_xl = RAW_DIR / f"SIPSA_{nombre_archivo}"
+            for url_xl in enlaces[:3]:
+                nombre = url_xl.split("/")[-1].split("?")[0]
+                ruta_xl = RAW_DIR / f"SIPSA_{nombre}"
 
-                if not ruta_xl.exists():
-                    r_xl = requests.get(
-                        url_xl, headers=self.headers, timeout=30, verify=False
-                    )
+                if not self._cache_vigente(ruta_xl):
+                    r_xl = solicitar(url_xl, timeout=30)
                     r_xl.raise_for_status()
                     ruta_xl.write_bytes(r_xl.content)
-                    logging.info(f"Descarga SIPSA exitosa: {nombre_archivo}")
+                    logger.info("Descarga SIPSA exitosa: %s", nombre)
 
-                df_extraido = self._parsear_excel_sipsa(ruta_xl, fecha_actual)
-                if not df_extraido.empty:
-                    return df_extraido
+                df = self._parsear_excel_sipsa(ruta_xl, fecha_defecto)
+                if not df.empty:
+                    return df
 
-            return pd.DataFrame()
+            return pd.DataFrame(columns=COLUMNAS_SALIDA)
+        except Exception:
+            logger.exception("Error extrayendo datos DANE-SIPSA")
+            return pd.DataFrame(columns=COLUMNAS_SALIDA)
 
-        except Exception as e:
-            logging.error(f"Error extrayendo datos DANE-SIPSA: {e}")
-            return pd.DataFrame()
+    @staticmethod
+    def _cache_vigente(ruta: Path) -> bool:
+        """El DANE puede reemplazar un anexo conservando el nombre: no confiamos en caches viejos."""
+        if not ruta.exists():
+            return False
+        return (time.time() - ruta.stat().st_mtime) < HORAS_CACHE_EXCEL * 3600
 
+    # ------------------------------------------------------------------- parseo
     def _parsear_excel_sipsa(self, ruta_xl: Path, fecha_defecto: str) -> pd.DataFrame:
-        registros = []
+        registros: list[dict] = []
+        fecha_archivo = detectar_fecha(ruta_xl.name)
         xl = pd.ExcelFile(ruta_xl, engine="openpyxl")
 
         for hoja in xl.sheet_names:
@@ -118,99 +108,122 @@ class SipsaExtractor:
             if df_raw.empty or len(df_raw) < 5:
                 continue
 
-            en_seccion_ibague = False
-            tiene_columna_mercado = False
-            col_mercado_idx = None
+            fecha_hoja = fecha_archivo or detectar_fecha(
+                " ".join(str(v) for v in df_raw.head(12).to_numpy().ravel() if pd.notna(v))
+            )
+            if fecha_hoja is None:
+                logger.warning(
+                    "SIPSA %s/%s: no se encontró la fecha del anexo; se usa la de descarga (%s).",
+                    ruta_xl.name, hoja, fecha_defecto,
+                )
+            fecha = fecha_hoja or fecha_defecto
 
-            # Detectar si la hoja tiene una columna explícita de Mercado/Ciudad
-            for _, row in df_raw.head(15).iterrows():
-                for idx_c, val in enumerate(row):
-                    val_norm = normalizar_texto(val)
-                    if val_norm in ("MERCADO", "CIUDAD", "FUENTE", "PLAZA"):
-                        tiene_columna_mercado = True
-                        col_mercado_idx = idx_c
-                        break
+            registros.extend(self._parsear_hoja(df_raw, fecha))
 
-            for _, row in df_raw.iterrows():
-                celdas = [str(v).strip() for v in row if pd.notna(v) and str(v).strip() != ""]
-                if not celdas:
+        if not registros:
+            return pd.DataFrame(columns=COLUMNAS_SALIDA)
+
+        df_res = pd.DataFrame(registros, columns=COLUMNAS_SALIDA).drop_duplicates(
+            subset=["fecha_extraccion", "id_producto", "producto_origen"]
+        )
+        logger.info("Anexo DANE-SIPSA procesado (%s): %d registros.", ruta_xl.name, len(df_res))
+        return df_res.reset_index(drop=True)
+
+    def _parsear_hoja(self, df_raw: pd.DataFrame, fecha: str) -> list[dict]:
+        col_mercado = self._detectar_columna_mercado(df_raw)
+        roles = self._detectar_roles_precio(df_raw)
+        en_seccion_ibague = False
+        registros: list[dict] = []
+
+        for _, fila in df_raw.iterrows():
+            valores = [v for v in fila if pd.notna(v) and str(v).strip() != ""]
+            if not valores:
+                continue
+            fila_norm = normalizar_texto(" ".join(str(v) for v in valores))
+
+            if col_mercado is not None:
+                # Con columna explícita solo se aceptan filas de Ibagué (Bogotá se cubre con Corabastos).
+                if col_mercado >= len(fila) or "IBAGUE" not in normalizar_texto(fila.iloc[col_mercado]):
+                    continue
+            else:
+                if "IBAGUE" in fila_norm or "LA 21" in fila_norm:
+                    en_seccion_ibague = True
+                    continue
+                if len(valores) <= 3 and any(c in fila_norm for c in CIUDADES_SIPSA):
+                    en_seccion_ibague = False
+                    continue
+                if not en_seccion_ibague:
                     continue
 
-                fila_norm = normalizar_texto(" ".join(celdas))
+            clasificacion = clasificar_producto(fila_norm)
+            if clasificacion is None:
+                continue
+            id_producto, _ = clasificacion
 
-                # Control de sección cuando el Excel agrupa por títulos de ciudad (ej. "Ibagué, Plaza La 21")
-                if not tiene_columna_mercado:
-                    if "IBAGUE" in fila_norm or "LA 21" in fila_norm:
-                        en_seccion_ibague = True
-                        continue
-                    elif any(
-                        ciudad in fila_norm
-                        for ciudad in [
-                            "ARMENIA", "BARRANQUILLA", "BOGOTA", "BUCARAMANGA",
-                            "CALI", "CARTAGENA", "CUCUTA", "MANIZALES",
-                            "MEDELLIN", "MONTERIA", "NEIVA", "PASTO",
-                            "PEREIRA", "POPAYAN", "SANTA MARTA", "SINCELEJO",
-                            "TUNJA", "VALLEDUPAR", "VILLAVICENCIO",
-                        ]
-                    ) and len(celdas) <= 3:
-                        en_seccion_ibague = False
-                        continue
+            precios = self._extraer_precios(fila, roles)
+            if precios["precio_medio_kg"] is None:
+                continue
 
-                # Si hay columna explícita de mercado, filtrar solo Ibagué o Bogotá
-                if tiene_columna_mercado and col_mercado_idx is not None and col_mercado_idx < len(row):
-                    merc_val = normalizar_texto(row.iloc[col_mercado_idx])
-                    if not ("IBAGUE" in merc_val or "BOGOTA" in merc_val):
-                        continue
-                elif not en_seccion_ibague:
+            nombre = next(
+                (normalizar_texto(v) for v in valores if isinstance(v, str) and clasificar_producto(v)),
+                fila_norm,
+            )
+            registros.append(
+                {
+                    "fecha_extraccion": fecha,
+                    "id_producto": id_producto,
+                    "producto_origen": nombre,
+                    **precios,
+                }
+            )
+        return registros
+
+    @staticmethod
+    def _detectar_columna_mercado(df_raw: pd.DataFrame) -> int | None:
+        for _, fila in df_raw.head(15).iterrows():
+            for idx, val in enumerate(fila):
+                if normalizar_texto(val) in ("MERCADO", "CIUDAD", "FUENTE", "PLAZA"):
+                    return idx
+        return None
+
+    @staticmethod
+    def _detectar_roles_precio(df_raw: pd.DataFrame) -> dict[str, int]:
+        """Busca en el encabezado qué columna es mínimo, máximo y medio/promedio."""
+        for _, fila in df_raw.head(40).iterrows():
+            roles: dict[str, int] = {}
+            for idx, val in enumerate(fila):
+                if not isinstance(val, str):
                     continue
+                v = normalizar_texto(val)
+                if "MINIM" in v:
+                    roles.setdefault("min", idx)
+                elif "MAXIM" in v:
+                    roles.setdefault("max", idx)
+                elif "MEDIO" in v or "PROMEDIO" in v:
+                    roles.setdefault("medio", idx)
+            if roles:
+                return roles
+        return {}
 
-                # Buscar coincidencia con algún producto del catálogo de Mariquita
-                for id_prod, sinonimos in CATALOGO_MARIQUITA.items():
-                    if any(sin in fila_norm for sin in sinonimos):
-                        # Extraer los números válidos de la fila (precios por kg)
-                        numeros = []
-                        for c in celdas:
-                            limpio = re.sub(r"[^\d.,]", "", c)
-                            if not limpio:
-                                continue
-                            # Quitar separadores de miles
-                            if "." in limpio and "," not in limpio:
-                                partes = limpio.split(".")
-                                if len(partes[-1]) == 3:
-                                    limpio = limpio.replace(".", "")
-                            elif "," in limpio and "." not in limpio:
-                                partes = limpio.split(",")
-                                if len(partes[-1]) == 3:
-                                    limpio = limpio.replace(",", "")
-                                else:
-                                    limpio = limpio.replace(",", ".")
-                            try:
-                                num = float(limpio)
-                                if 200 <= num <= 80000:
-                                    numeros.append(num)
-                            except ValueError:
-                                pass
+    @staticmethod
+    def _extraer_precios(fila: pd.Series, roles: dict[str, int]) -> dict[str, float | None]:
+        """Lee mín/máx/medio por encabezado; si no hay encabezado, solo se confía en el último número.
 
-                        if numeros:
-                            # En SIPSA el precio medio o promedio suele ser el último o penúltimo valor numérico
-                            precio_medio = numeros[-1]
-                            nombre_prod = next(
-                                (normalizar_texto(c) for c in celdas if any(s in normalizar_texto(c) for s in sinonimos)),
-                                sinonimos[0],
-                            )
-                            registros.append(
-                                {
-                                    "fecha_extraccion": fecha_defecto,
-                                    "id_producto": id_prod,
-                                    "producto_origen": nombre_prod,
-                                    "precio_medio_kg": precio_medio,
-                                }
-                            )
-                            break
+        Nunca se inventan mínimos ni máximos: si el anexo no los trae, quedan en None.
+        """
+        def leer(rol: str) -> float | None:
+            idx = roles.get(rol)
+            if idx is None or idx >= len(fila):
+                return None
+            return _valor_precio(fila.iloc[idx])
 
-        if registros:
-            df_res = pd.DataFrame(registros).drop_duplicates(subset=["id_producto"])
-            logging.info(f"Anexo DANE-SIPSA procesado ({ruta_xl.name}): {len(df_res)} productos.")
-            return df_res
+        p_min, p_max, p_medio = leer("min"), leer("max"), leer("medio")
+        if p_medio is None and p_min is not None and p_max is not None:
+            p_medio = round((p_min + p_max) / 2, 2)
 
-        return pd.DataFrame()
+        if p_medio is None and not roles:
+            numeros = [n for n in (_valor_precio(v) for v in fila) if n is not None]
+            if numeros:
+                p_medio = numeros[-1]  # heurística: el precio promedio suele ser el último valor
+
+        return {"precio_min_kg": p_min, "precio_max_kg": p_max, "precio_medio_kg": p_medio}

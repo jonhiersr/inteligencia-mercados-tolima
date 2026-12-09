@@ -1,22 +1,22 @@
 # 🌱 Sistema de Inteligencia de Mercados Agrícolas — Norte del Tolima
 
-[![Actualizar Precios](https://shields.io)](.github/workflows/actualizar_precios.yml)
-[![Python 3.11+](https://shields.io)](https://python.org)
-[![Streamlit App](https://shields.io)](https://streamlit.io)
-[![UNAD](https://shields.io)]()
+[![Actualizar Precios](https://github.com/jonhiersr/inteligencia-mercados-tolima/actions/workflows/actualizar_precios.yml/badge.svg)](https://github.com/jonhiersr/inteligencia-mercados-tolima/actions/workflows/actualizar_precios.yml)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://python.org)
+[![Streamlit App](https://img.shields.io/badge/Streamlit-app-FF4B4B.svg)](https://inteligencia-mercados-tolima-norte.streamlit.app/)
+[![UNAD](https://img.shields.io/badge/UNAD-Proyecto%20de%20grado-green.svg)](https://www.unad.edu.co)
 
 Herramienta de analítica de datos e inteligencia comercial diseñada para reducir las asimetrías de información de precios en el sector agropecuario de **San Sebastián de Mariquita y el Norte del Tolima (Colombia)**.
 
-El sistema recolecta, estandariza y analiza diariamente las cotizaciones mayoristas de **Corabastos S.A. (Bogotá)** y **DANE - SIPSA (Plaza La 21 de Ibagué)**, transformando los precios por kilogramo a las **unidades de comercialización locales** (canastilla, bulto, carga, arroba) y calculando precios piso justos de paridad en finca.
+El sistema recolecta, estandariza y analiza las cotizaciones mayoristas de **Corabastos S.A. (Bogotá)** y **DANE - SIPSA (Plaza La 21 de Ibagué)**, transformando los precios por kilogramo a las **unidades de comercialización locales** (canastilla, bulto, racimo, caja, arroba) y calculando una **paridad en finca de referencia**.
 
 ---
 
 ## 🎯 Objetivos del Proyecto
 
-* **Automatizar la captura de datos (ETL):** Extraer diariamente los boletines oficiales de precios mayoristas sin intervención manual.
-* **Estandarizar unidades locales:** Convertir cotizaciones mayoristas (`$/kg`) al empaque real utilizado por los productores del Norte del Tolima.
-* **Calcular indicadores económicos:** Estimar el **Precio de Paridad en Finca** (descontando fletes interdepartamentales) y la **Prima por Calidad Extra** (incentivo económico por clasificación poscosecha).
-* **Democratizar el acceso a la información:** Proveer un tablero interactivo accesible desde dispositivos móviles y escritorio, con simulación de ventas y exportación de informes ejecutivos en **PDF** y **CSV**.
+* **Automatizar la captura de datos (ETL):** Extraer los boletines oficiales de precios mayoristas sin intervención manual.
+* **Estandarizar unidades locales:** Convertir cotizaciones mayoristas (`$/kg`) al empaque usado por los productores del Norte del Tolima.
+* **Calcular indicadores económicos:** Estimar la **Paridad en Finca** (precio mayorista menos merma/comisión y flete) y la **Prima por Calidad Extra** (donde la fuente publica precios por calidad).
+* **Democratizar el acceso a la información:** Tablero interactivo para móvil y escritorio, con simulación de ventas y exportación a **PDF** y **CSV**.
 
 ---
 
@@ -24,30 +24,28 @@ El sistema recolecta, estandariza y analiza diariamente las cotizaciones mayoris
 
 ```text
 inteligencia-mercados-tolima/
-├── .github/
-│   └── workflows/
-│       └── actualizar_precios.yml   # Orquestación diaria automática (GitHub Actions)
+├── .github/workflows/actualizar_precios.yml   # Pruebas + ETL diario (GitHub Actions)
 ├── data/
-│   ├── database/
-│   │   └── precios_mariquita.db     # Base de datos relacional SQLite
-│   ├── processed/
-│   │   ├── series_precios_mariquita.csv
-│   │   └── indicadores_economicos_mariquita.csv
-│   └── raw/                         # Boletines PDF y Excel descargados
-├── logs/
-│   └── scraper_errors.log           # Bitácora de auditoría y ejecución
+│   ├── database/precios_mariquita.db          # Base relacional SQLite
+│   ├── processed/                             # CSV de series e indicadores
+│   └── raw/                                   # Boletines descargados (no se versionan)
+├── logs/scraper_errors.log                    # Bitácora de ejecución
 ├── src/
+│   ├── utils.py                               # Logging, lectura de números/fechas, HTTP
+│   ├── catalogo.py                            # Catálogo de productos y clasificación
 │   ├── app/
-│   │   └── dashboard.py             # Aplicación web interactiva en Streamlit
-│   ├── database/
-│   │   └── db_setup.py              # Esquema dimensional (productos, mercados, histórico)
+│   │   ├── dashboard.py                       # Tablero Streamlit
+│   │   ├── formatos.py                        # Formato de pesos y porcentajes (N/D)
+│   │   └── informe_pdf.py                     # Informe ejecutivo en PDF
+│   ├── database/db_setup.py                   # Esquema, migración y dimensiones
 │   ├── extractors/
-│   │   ├── corabastos_pdf.py        # Extractor de boletines PDF de Corabastos S.A.
-│   │   └── sipsa_scraper.py         # Extractor de anexos Excel diarios DANE - SIPSA
+│   │   ├── corabastos_pdf.py                  # Boletines PDF de Corabastos
+│   │   └── sipsa_scraper.py                   # Anexos Excel DANE - SIPSA
 │   └── transform/
-│       ├── analisis_economico.py    # Cálculo de paridad en finca y prima por calidad
-│       └── etl_mariquita.py         # Pipeline principal de limpieza, carga y exportación
-├── requirements.txt
+│       ├── analisis_economico.py              # Paridad en finca y prima por calidad
+│       └── etl_mariquita.py                   # Pipeline: extraer, limpiar, cargar, exportar
+├── tests/                                     # Pruebas que no usan la red
+├── requirements.txt / requirements-dev.txt
 └── README.md
 ```
 
@@ -55,64 +53,65 @@ inteligencia-mercados-tolima/
 
 ## 🌾 Canasta Agropecuaria Monitoreada
 
-El modelo cubre **12 productos estratégicos** de la economía campesina de Mariquita y su área de influencia:
+El modelo contempla **12 productos** de la economía campesina de Mariquita y su área de influencia. Un producto aparece en el tablero solo cuando alguna fuente lo publica ese día.
 
-| Categoría Económica | Productos Monitoreados | Unidad Local Estándar |
+| Categoría Económica | Productos | Unidad Local (kg) |
 | :--- | :--- | :--- |
-| **Frutales** | Mangostino, Aguacate Papelillo/Lorena, Aguacate Hass, Guanábana, Papaya Maradol, Limón Tahití, Naranja Valencia | Canastilla (20–25 kg) / Bulto (50 kg) |
-| **Tubérculos y Plátanos** | Plátano Hartón Verde, Yuca Armenia/Llanera | Bolsa (30 kg) / Bulto (50 kg) |
-| **Hortalizas** | Tomate Chonto | Canastilla (22 kg) |
-| **Agroindustria** | Panela Redonda/Cuadrada, Cacao Seco | Caja/Bulto (24–50 kg) |
+| **Frutas Exóticas** | Mangostino | Canastilla (18) |
+| **Frutas Tropicales** | Aguacate Papelillo/Lorena, Aguacate Hass, Guanábana, Papaya Maradol/Melona | Canastilla (20–24) |
+| **Cítricos** | Limón Tahití/Común, Naranja Valencia/Tangelo | Bulto (45–50) |
+| **Transitorios** | Plátano Hartón Verde, Yuca Armenia/Llanera | Racimo (25) / Bolsa (30) |
+| **Hortalizas** | Tomate Chonto/Larga Vida | Canastilla (22) |
+| **Agroindustria** | Panela Redonda/Cuadrada, Cacao Seco | Caja (24) / Arroba (12,5) |
 
 ---
 
 ## 🚀 Instalación y Ejecución Local
 
-### 1. Clonar el repositorio
 ```bash
-git clone https://github.com<tu-usuario>/inteligencia-mercados-tolima.git
+git clone https://github.com/jonhiersr/inteligencia-mercados-tolima.git
 cd inteligencia-mercados-tolima
-```
 
-### 2. Crear entorno virtual e instalar dependencias
-```bash
 python -m venv venv
-# En Windows (PowerShell):
-.\venv\Scripts\Activate.ps1
-# En Linux/Mac:
-source venv/bin/activate
+# Windows (PowerShell):  .\venv\Scripts\Activate.ps1
+# Linux/Mac:             source venv/bin/activate
+pip install -r requirements-dev.txt
 
-pip install -r requirements.txt
+python -m pytest -q                       # pruebas (sin red)
+python -m src.database.db_setup           # crea/migra la base
+python -m src.transform.etl_mariquita     # descarga, limpia y carga
+streamlit run src/app/dashboard.py        # tablero
 ```
 
-### 3. Inicializar base de datos y ejecutar el pipeline ETL
-```bash
-python -m src.database.db_setup
-python -m src.transform.etl_mariquita
-```
+El ETL termina con código de salida 1 si **ninguna** fuente respondió, para que GitHub Actions marque la ejecución como fallida.
 
-### 4. Iniciar el tablero interactivo
-```bash
-streamlit run src/app/dashboard.py
-```
+---
+
+## 🧮 Metodología y Limitaciones
+
+* **Corabastos:** el boletín trae precio Extra y Primera por empaque. El rango por kg se obtiene dividiendo cada precio entre la cantidad del empaque, y el **precio medio** es el punto medio entre ambas calidades. *(Interpretación de las columnas por confirmar contra un boletín real.)*
+* **DANE - SIPSA:** se toma el precio que el anexo publica para Ibagué. Si el anexo trae mínimo y máximo (se detectan por encabezado) se cargan; **si no los trae quedan vacíos (N/D). No se inventan rangos.** La fecha del anexo se lee del archivo; si no aparece, se usa la fecha de descarga y queda registrado en la bitácora.
+* **Paridad en finca** = precio medio × (1 − merma y comisión %) − flete (COP/kg), calculada con el **último precio de cada plaza**, no con el promedio histórico. Es una **referencia de ingreso neto**, no un precio garantizado. La merma/comisión y el flete son supuestos editables que deben calibrarse con productores y transportadores en la plaza de Mariquita.
+* **Prima por calidad** = (máx − mín) / mín, solo donde la fuente publica precios por calidad.
+* **Cobertura:** el tablero advierte cuando el histórico tiene menos de 7 fechas; las tendencias solo son confiables cuando se acumulan boletines diarios.
 
 ---
 
 ## ⚙️ Automatización (CI/CD)
 
-El proyecto cuenta con un flujo programado en **GitHub Actions** (`.github/workflows/actualizar_precios.yml`) que se ejecuta automáticamente de **lunes a sábado** después de la publicación de los boletines mayoristas, actualizando la base de datos SQLite y los datasets procesados en el repositorio para su visualización en tiempo real en **Streamlit Community Cloud**.
+`.github/workflows/actualizar_precios.yml` corre de **lunes a sábado (8:30 a. m. hora Colombia)**: instala dependencias, ejecuta las pruebas, corre el ETL y sube la base SQLite y los CSV al repositorio, lo que actualiza el tablero en **Streamlit Community Cloud**. Si falla, conserva la bitácora como artefacto.
 
 ---
 
 ## 📊 Fuentes de Información Oficial
 
 * **Corporación de Abastos de Bogotá S.A. (Corabastos):** Boletines diarios de precios mayoristas.
-* **Departamento Administrativo Nacional de Estadística (DANE):** Sistema de Información de Precios y Abastecimiento del Sector Agropecuario (**SIPSA** — Componente Precios Mayoristas).
+* **DANE — SIPSA, Componente Precios Mayoristas.**
 
 ---
 
 ## 🎓 Créditos Académicos
 
-* **Autor:** Jonhhier Saavedra Rodriguez *(Programa de Economía — Universidad Nacional Abierta y a Distancia - UNAD)*
+* **Autor:** Jonhier Saavedra Rodríguez *(Programa de Economía — Universidad Nacional Abierta y a Distancia - UNAD)*
 * **Ubicación de estudio:** San Sebastián de Mariquita, Tolima, Colombia.
 * **Licencia:** Uso académico y de extensión rural.

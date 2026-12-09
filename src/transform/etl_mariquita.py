@@ -1,111 +1,38 @@
 import logging
+import sys
 from pathlib import Path
 
 import pandas as pd
 
-from src.database.db_setup import DB_PATH, inicializar_base_datos, obtener_conexion
+from src.database import db_setup
 from src.extractors.corabastos_pdf import CorabastosExtractor
 from src.extractors.sipsa_scraper import SipsaExtractor
 from src.transform.analisis_economico import generar_reporte_economico
+from src.utils import BASE_DIR, configurar_logging
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+configurar_logging()
+logger = logging.getLogger(__name__)
+
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
-LOG_DIR = BASE_DIR / "logs"
 
-PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-LOG_DIR.mkdir(parents=True, exist_ok=True)
-
-logging.basicConfig(
-    filename=LOG_DIR / "scraper_errors.log",
-    level=logging.INFO,
-    format="%(asctime)s - [ETL_PIPELINE] - %(levelname)s - %(message)s",
-    encoding="utf-8",
-)
+COLUMNAS_HECHOS = [
+    "fecha_captura", "id_producto", "id_mercado", "producto_origen", "presentacion_origen",
+    "precio_min_kg", "precio_max_kg", "precio_medio_kg", "precio_equivalente_local",
+    "variacion_dia", "fuente_origen",
+]
 
 
 class PipelineETLMariquita:
     def __init__(self) -> None:
-        if not DB_PATH.exists():
-            inicializar_base_datos()
+        # Idempotente: crea, migra y sincroniza dimensiones.
+        db_setup.inicializar_base_datos()
 
-    def _cargar_factores_conversion(self) -> dict[str, float]:
-        with obtener_conexion() as conn:
-            df_prod = pd.read_sql_query(
-                "SELECT id_producto, factor_conversion_kg FROM productos", conn
-            )
-        return dict(zip(df_prod["id_producto"], df_prod["factor_conversion_kg"]))
-
-    def transformar_sipsa(self, df_crudo: pd.DataFrame) -> pd.DataFrame:
+    # ---------------------------------------------------------------- transformar
+    @staticmethod
+    def transformar_corabastos(df_crudo: pd.DataFrame) -> pd.DataFrame:
         if df_crudo.empty:
             return pd.DataFrame()
-
-        columnas_map = {}
-        for col in df_crudo.columns:
-            col_upper = str(col).upper()
-            if "MERCADO" in col_upper or "CIUDAD" in col_upper:
-                columnas_map[col] = "mercado_raw"
-            elif "PRODUCTO" in col_upper or "ARTICULO" in col_upper:
-                columnas_map[col] = "producto_origen"
-            elif "MIN" in col_upper:
-                columnas_map[col] = "precio_min_kg"
-            elif "MAX" in col_upper:
-                columnas_map[col] = "precio_max_kg"
-            elif "MEDIO" in col_upper or "PROMEDIO" in col_upper:
-                columnas_map[col] = "precio_medio_kg"
-
-        df = df_crudo.rename(columns=columnas_map).copy()
-
-        if "mercado_raw" in df.columns:
-            filtro_regional = df["mercado_raw"].astype(str).str.upper().str.contains(
-                "IBAGUE|IBAGUÉ|TOLIMA|BOGOTA|BOGOTÁ", regex=True, na=False
-            )
-            if filtro_regional.any():
-                df = df[filtro_regional].copy()
-
-        for col_precio in ["precio_min_kg", "precio_max_kg", "precio_medio_kg"]:
-            if col_precio in df.columns:
-                df[col_precio] = pd.to_numeric(
-                    df[col_precio].astype(str).str.replace(r"[^\d.]", "", regex=True),
-                    errors="coerce",
-                )
-            else:
-                df[col_precio] = None
-
-        df["precio_medio_kg"] = df["precio_medio_kg"].fillna(
-            (df["precio_min_kg"] + df["precio_max_kg"]) / 2
-        )
-        df["precio_min_kg"] = df["precio_min_kg"].fillna(df["precio_medio_kg"])
-        df["precio_max_kg"] = df["precio_max_kg"].fillna(df["precio_medio_kg"])
-
-        df = df.dropna(subset=["precio_medio_kg"])
-        df = df[df["precio_medio_kg"] > 0].copy()
-
-        if df.empty:
-            return pd.DataFrame()
-
-        return pd.DataFrame(
-            {
-                "fecha_captura": df["fecha_extraccion"],
-                "id_producto": df["id_producto"],
-                "id_mercado": "PLAZA_LA21_IBA",
-                "producto_origen": df.get("producto_origen", df["id_producto"])
-                .astype(str)
-                .str.upper()
-                .str.strip(),
-                "presentacion_origen": "Kilogramo Estándar SIPSA",
-                "precio_min_kg": df["precio_min_kg"].round(2),
-                "precio_max_kg": df["precio_max_kg"].round(2),
-                "precio_medio_kg": df["precio_medio_kg"].round(2),
-                "variacion_dia": "N/A",
-                "fuente_origen": "DANE_SIPSA",
-            }
-        )
-
-    def transformar_corabastos(self, df_crudo: pd.DataFrame) -> pd.DataFrame:
-        if df_crudo.empty:
-            return pd.DataFrame()
-
-        df_limpio = pd.DataFrame(
+        df = pd.DataFrame(
             {
                 "fecha_captura": df_crudo["fecha_captura"],
                 "id_producto": df_crudo["id_producto"],
@@ -119,132 +46,123 @@ class PipelineETLMariquita:
                 "fuente_origen": df_crudo["fuente_origen"],
             }
         )
-        return df_limpio[df_limpio["precio_medio_kg"] > 0].copy()
+        return df[df["precio_medio_kg"] > 0].copy()
+
+    @staticmethod
+    def transformar_sipsa(df_crudo: pd.DataFrame) -> pd.DataFrame:
+        """SIPSA: se cargan solo los precios que el anexo realmente trae (mín/máx pueden ser nulos)."""
+        if df_crudo.empty:
+            return pd.DataFrame()
+        df = pd.DataFrame(
+            {
+                "fecha_captura": df_crudo["fecha_extraccion"],
+                "id_producto": df_crudo["id_producto"],
+                "id_mercado": "PLAZA_LA21_IBA",
+                "producto_origen": df_crudo["producto_origen"],
+                "presentacion_origen": "Kilogramo DANE-SIPSA",
+                "precio_min_kg": df_crudo["precio_min_kg"],
+                "precio_max_kg": df_crudo["precio_max_kg"],
+                "precio_medio_kg": df_crudo["precio_medio_kg"],
+                "variacion_dia": "N/A",
+                "fuente_origen": "DANE_SIPSA",
+            }
+        )
+        return df[df["precio_medio_kg"] > 0].copy()
+
+    # ------------------------------------------------------------------- cargar
+    @staticmethod
+    def _cargar_factores_conversion() -> dict[str, float]:
+        with db_setup.obtener_conexion() as conn:
+            df_prod = pd.read_sql_query("SELECT id_producto, factor_conversion_kg FROM productos", conn)
+        return dict(zip(df_prod["id_producto"], df_prod["factor_conversion_kg"]))
 
     def cargar_datos_sqlite(self, df_consolidado: pd.DataFrame) -> int:
         if df_consolidado.empty:
             return 0
 
+        df = df_consolidado.copy()
         factores = self._cargar_factores_conversion()
-        df_consolidado["factor_kg"] = df_consolidado["id_producto"].map(factores).fillna(1.0)
-        df_consolidado["precio_equivalente_local"] = (
-            df_consolidado["precio_medio_kg"] * df_consolidado["factor_kg"]
+        df["presentacion_origen"] = df["presentacion_origen"].fillna("").astype(str)
+        df["precio_equivalente_local"] = (
+            df["precio_medio_kg"] * df["id_producto"].map(factores).fillna(1.0)
         ).round(2)
 
-        df_consolidado = df_consolidado.drop_duplicates(
-            subset=["fecha_captura", "id_producto", "id_mercado", "producto_origen"]
+        df = df.drop_duplicates(
+            subset=["fecha_captura", "id_producto", "id_mercado", "producto_origen", "presentacion_origen"],
+            keep="last",
         )
+        df = df[COLUMNAS_HECHOS].astype(object)
+        df = df.where(df.notna(), None)  # NaN -> NULL (los mín/máx ausentes NO se rellenan)
+        registros = list(df.itertuples(index=False, name=None))
 
-        registros_insertados = 0
-        query_upsert = """
-        INSERT OR REPLACE INTO historico_precios (
-            fecha_captura, id_producto, id_mercado, producto_origen,
-            presentacion_origen, precio_min_kg, precio_max_kg, precio_medio_kg,
-            precio_equivalente_local, variacion_dia, fuente_origen
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        consulta = f"""
+        INSERT OR REPLACE INTO historico_precios ({", ".join(COLUMNAS_HECHOS)})
+        VALUES ({", ".join("?" for _ in COLUMNAS_HECHOS)});
         """
-
-        with obtener_conexion() as conn:
-            cursor = conn.cursor()
-            for fila in df_consolidado.itertuples(index=False):
-                cursor.execute(
-                    query_upsert,
-                    (
-                        fila.fecha_captura,
-                        fila.id_producto,
-                        fila.id_mercado,
-                        fila.producto_origen,
-                        fila.presentacion_origen,
-                        fila.precio_min_kg,
-                        fila.precio_max_kg,
-                        fila.precio_medio_kg,
-                        fila.precio_equivalente_local,
-                        fila.variacion_dia,
-                        fila.fuente_origen,
-                    ),
-                )
-                registros_insertados += 1
+        with db_setup.obtener_conexion() as conn:
+            conn.executemany(consulta, registros)
             conn.commit()
 
-        logging.info(f"Carga ETL exitosa: {registros_insertados} registros almacenados.")
-        return registros_insertados
+        logger.info("Carga ETL exitosa: %d registros almacenados.", len(registros))
+        return len(registros)
 
     def exportar_dataset_csv(self) -> Path:
-        query_historico = """
+        consulta = """
         SELECT
-            h.fecha_captura,
-            p.categoria_economica,
-            p.nombre_comercial,
-            p.unidad_local,
-            m.nombre_plaza AS mercado,
-            h.precio_min_kg,
-            h.precio_medio_kg,
-            h.precio_max_kg,
-            h.precio_equivalente_local,
-            h.variacion_dia,
-            h.fuente_origen
+            h.fecha_captura, p.categoria_economica, p.nombre_comercial, p.unidad_local,
+            m.nombre_plaza AS mercado, h.producto_origen, h.presentacion_origen,
+            h.precio_min_kg, h.precio_medio_kg, h.precio_max_kg, h.precio_equivalente_local,
+            h.variacion_dia, h.fuente_origen
         FROM historico_precios h
         JOIN productos p ON h.id_producto = p.id_producto
         JOIN mercados m ON h.id_mercado = m.id_mercado
-        ORDER BY h.fecha_captura DESC, p.nombre_comercial ASC;
+        ORDER BY h.fecha_captura DESC, p.nombre_comercial ASC, m.nombre_plaza ASC;
         """
-        with obtener_conexion() as conn:
-            df_export = pd.read_sql_query(query_historico, conn)
+        with db_setup.obtener_conexion() as conn:
+            df_export = pd.read_sql_query(consulta, conn)
 
+        PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
         ruta_csv = PROCESSED_DIR / "series_precios_mariquita.csv"
         df_export.to_csv(ruta_csv, index=False, encoding="utf-8-sig")
         return ruta_csv
 
-    def ejecutar_pipeline_completo(self) -> None:
-        print("=== INICIANDO PIPELINE ETL CON DATOS ACTUALES ===")
+    # ----------------------------------------------------------------- pipeline
+    def ejecutar_pipeline_completo(self) -> int:
+        """Devuelve el total de registros cargados (0 si ninguna fuente respondió)."""
+        logger.info("=== INICIANDO PIPELINE ETL ===")
         lotes: list[pd.DataFrame] = []
 
-        # 1. Corabastos (descarga automática del último boletín actual)
-        print("[1/2] Consultando boletín actual de Corabastos...")
-        corabastos = CorabastosExtractor()
-        pdf_path, fecha_str = corabastos.descargar_boletin()
-        if pdf_path:
-            df_cora_raw = corabastos.extraer_precios_desde_pdf(pdf_path, fecha_str)
-            df_cora_clean = self.transformar_corabastos(df_cora_raw)
-            if not df_cora_clean.empty:
-                lotes.append(df_cora_clean)
-                print(f"  -> [OK] Corabastos ({fecha_str}): {len(df_cora_clean)} registros.")
-        
-        # 2. DANE - SIPSA (Datos Abiertos Colombia)
-        print("[2/2] Consultando precios mayoristas DANE - SIPSA...")
-        sipsa = SipsaExtractor()
-        df_sipsa_raw = sipsa.descargar_datos_sipsa()
-        if not df_sipsa_raw.empty:
-            df_sipsa_clean = pd.DataFrame(
-                {
-                    "fecha_captura": df_sipsa_raw["fecha_extraccion"],
-                    "id_producto": df_sipsa_raw["id_producto"],
-                    "id_mercado": "PLAZA_LA21_IBA",
-                    "producto_origen": df_sipsa_raw["producto_origen"],
-                    "presentacion_origen": "Kilogramo Estándar DANE-SIPSA",
-                    "precio_min_kg": (df_sipsa_raw["precio_medio_kg"] * 0.95).round(2),
-                    "precio_max_kg": (df_sipsa_raw["precio_medio_kg"] * 1.05).round(2),
-                    "precio_medio_kg": df_sipsa_raw["precio_medio_kg"].round(2),
-                    "variacion_dia": "N/A",
-                    "fuente_origen": "DANE_SIPSA",
-                }
-            )
-            lotes.append(df_sipsa_clean)
-            print(f"  -> [OK] DANE-SIPSA: {len(df_sipsa_clean)} registros.")
-        
-        # 3. Consolidación y guardado obligatorio en SQLite + CSV
-        if not lotes:
-            print("[AVISO] No se obtuvieron registros nuevos en esta ejecución.")
-            return
+        try:
+            corabastos = CorabastosExtractor()
+            pdf_path, fecha_str = corabastos.descargar_boletin()
+            if pdf_path:
+                limpio = self.transformar_corabastos(corabastos.extraer_precios_desde_pdf(pdf_path, fecha_str))
+                if not limpio.empty:
+                    lotes.append(limpio)
+                    logger.info("Corabastos (%s): %d registros.", fecha_str, len(limpio))
+        except Exception:
+            logger.exception("Falló la fuente Corabastos; se continúa con las demás.")
 
-        df_consolidado = pd.concat(lotes, ignore_index=True)
-        total_guardados = self.cargar_datos_sqlite(df_consolidado)
+        try:
+            limpio = self.transformar_sipsa(SipsaExtractor().descargar_datos_sipsa())
+            if not limpio.empty:
+                lotes.append(limpio)
+                logger.info("DANE-SIPSA: %d registros.", len(limpio))
+        except Exception:
+            logger.exception("Falló la fuente DANE-SIPSA; se continúa con las demás.")
+
+        if not lotes:
+            logger.warning("No se obtuvieron registros en esta ejecución.")
+            return 0
+
+        total = self.cargar_datos_sqlite(pd.concat(lotes, ignore_index=True))
         ruta_csv = self.exportar_dataset_csv()
         generar_reporte_economico()
+        logger.info("Total guardado/actualizado: %d | CSV: %s", total, ruta_csv)
+        return total
 
-        print(f"\n[OK] Total registros guardados/actualizados en SQLite: {total_guardados}")
-        print(f"[OK] Dataset histórico exportado en: {ruta_csv}")
 
 if __name__ == "__main__":
-    etl = PipelineETLMariquita()
-    etl.ejecutar_pipeline_completo()
+    total_cargado = PipelineETLMariquita().ejecutar_pipeline_completo()
+    # Código de salida 1 si ninguna fuente respondió: GitHub Actions lo marca como fallido.
+    sys.exit(0 if total_cargado > 0 else 1)

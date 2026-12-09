@@ -3,9 +3,18 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+BASE_DIR = Path(__file__).resolve().parents[2]
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+
+from src.app.formatos import formato_cop, formato_pct
+from src.app.informe_pdf import generar_pdf_informe
+from src.database import db_setup
+from src.transform.analisis_economico import obtener_indicadores_economicos, ultimo_precio_por_mercado
 
 st.set_page_config(
     page_title="Inteligencia de Mercados - Mariquita",
@@ -14,275 +23,41 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-BASE_DIR = Path(__file__).resolve().parents[2]
-if str(BASE_DIR) not in sys.path:
-    sys.path.insert(0, str(BASE_DIR))
-
-from src.database.db_setup import inicializar_base_datos
-from src.transform.analisis_economico import obtener_indicadores_economicos
-from src.transform.etl_mariquita import PipelineETLMariquita
-from fpdf import FPDF
-
-DB_PATH = BASE_DIR / "data" / "database" / "precios_mariquita.db"
+COL_PRECIOS = {
+    "precio_min_kg": "Calidad Primera (Mín)",
+    "precio_medio_kg": "Precio Medio",
+    "precio_max_kg": "Calidad Extra (Máx)",
+}
 
 
 @st.cache_data(ttl=600)
 def cargar_datos_mercado() -> pd.DataFrame:
-    """Consulta la base de datos SQLite uniendo hechos con tablas dimensionales."""
-    if not DB_PATH.exists():
+    """Consulta la base SQLite uniendo hechos con tablas dimensionales (solo lectura)."""
+    if not db_setup.DB_PATH.exists():
         return pd.DataFrame()
 
     query = """
     SELECT
-        h.fecha_captura,
-        p.id_producto,
-        p.nombre_comercial,
-        p.categoria_economica,
-        p.unidad_local,
-        p.factor_conversion_kg,
-        m.nombre_plaza AS mercado,
-        m.distancia_mariquita_km,
-        h.producto_origen,
-        h.presentacion_origen,
-        h.precio_min_kg,
-        h.precio_medio_kg,
-        h.precio_max_kg,
-        h.precio_equivalente_local,
-        h.variacion_dia,
-        h.fuente_origen
+        h.fecha_captura, p.id_producto, p.nombre_comercial, p.categoria_economica,
+        p.unidad_local, p.factor_conversion_kg, m.nombre_plaza AS mercado,
+        m.distancia_mariquita_km, h.producto_origen, h.presentacion_origen,
+        h.precio_min_kg, h.precio_medio_kg, h.precio_max_kg,
+        h.precio_equivalente_local, h.variacion_dia, h.fuente_origen
     FROM historico_precios h
     JOIN productos p ON h.id_producto = p.id_producto
     JOIN mercados m ON h.id_mercado = m.id_mercado
     ORDER BY h.fecha_captura DESC;
     """
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(db_setup.DB_PATH) as conn:
         df = pd.read_sql_query(query, conn)
-
     if not df.empty:
         df["fecha_captura"] = pd.to_datetime(df["fecha_captura"])
     return df
 
 
-def formato_cop(valor: float) -> str:
-    """Formatea valores numéricos a pesos colombianos sin decimales."""
-    if pd.isna(valor):
-        return "$0"
-    return f"${valor:,.0f}".replace(",", ".")
-
-def generar_pdf_informe(
-    prod_seleccionado: str,
-    categoria: str,
-    fecha_reciente: pd.Timestamp,
-    unidad_local: str,
-    factor_kg: float,
-    precio_medio_kg: float,
-    precio_empaque_local: float,
-    precio_max_kg: float,
-    precio_min_kg: float,
-    cantidad_empaques: int,
-    ingreso_bruto: float,
-    costo_flete: int,
-    df_ultimo_dia: pd.DataFrame,
-    df_eco: pd.DataFrame,
-) -> bytes:
-    """Construye un informe ejecutivo en PDF institucional listo para descargar."""
-
-    def limpiar_latin1(texto: str) -> str:
-        return str(texto).encode("latin-1", "replace").decode("latin-1")
-
-    pdf = FPDF()
-    pdf.set_auto_page_break(auto=True, margin=15)
-    pdf.add_page()
-
-    # Encabezado institucional
-    pdf.set_fill_color(22, 101, 52)  # Verde institucional oscuro
-    pdf.rect(0, 0, 210, 32, "F")
-    pdf.set_text_color(255, 255, 255)
-    pdf.set_font("Helvetica", "B", 14)
-    pdf.set_xy(10, 8)
-    pdf.cell(0, 7, limpiar_latin1("SISTEMA DE INTELIGENCIA DE MERCADOS AGRÍCOLAS"), ln=True)
-    pdf.set_font("Helvetica", "", 10)
-    pdf.set_x(10)
-    pdf.cell(
-        0,
-        6,
-        limpiar_latin1(
-            "San Sebastián de Mariquita y Norte del Tolima | Proyecto de Grado UNAD"
-        ),
-        ln=True,
-    )
-
-    # Metadatos del reporte
-    pdf.set_text_color(30, 41, 59)
-    pdf.set_y(38)
-    pdf.set_font("Helvetica", "B", 10)
-    pdf.cell(95, 6, limpiar_latin1(f"Producto Consultado: {prod_seleccionado}"))
-    pdf.cell(
-        95,
-        6,
-        limpiar_latin1(f"Fecha Último Boletín: {fecha_reciente.strftime('%Y-%m-%d')}"),
-        ln=True,
-    )
-    pdf.set_font("Helvetica", "", 10)
-    pdf.cell(95, 6, limpiar_latin1(f"Categoría: {categoria}"))
-    pdf.cell(
-        95,
-        6,
-        limpiar_latin1(f"Empaque Local: {unidad_local} ({factor_kg:,.1f} kg)"),
-        ln=True,
-    )
-    pdf.cell(
-        0,
-        6,
-        limpiar_latin1(f"Generado el: {datetime.now().strftime('%Y-%m-%d %H:%M')}"),
-        ln=True,
-    )
-    pdf.ln(4)
-
-    # Sección 1: Precios de Referencia
-    pdf.set_fill_color(241, 245, 249)
-    pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(0, 8, limpiar_latin1("  1. PRECIOS DE REFERENCIA MAYORISTA"), fill=True, ln=True)
-    pdf.ln(2)
-    pdf.set_font("Helvetica", "", 10)
-    pdf.cell(95, 6, limpiar_latin1(f"Precio Medio (Kg): {formato_cop(precio_medio_kg)} COP"))
-    pdf.cell(
-        95,
-        6,
-        limpiar_latin1(f"Valor {unidad_local}: {formato_cop(precio_empaque_local)} COP"),
-        ln=True,
-    )
-    pdf.cell(95, 6, limpiar_latin1(f"Calidad Extra (Máx/Kg): {formato_cop(precio_max_kg)} COP"))
-    pdf.cell(
-        95,
-        6,
-        limpiar_latin1(f"Calidad Primera (Mín/Kg): {formato_cop(precio_min_kg)} COP"),
-        ln=True,
-    )
-    pdf.ln(4)
-
-    # Sección 2: Comparativa por Plaza Mayorista
-    pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(0, 8, limpiar_latin1("  2. COMPARATIVA POR PLAZA MAYORISTA"), fill=True, ln=True)
-    pdf.ln(2)
-
-    # Cabecera tabla plazas
-    pdf.set_fill_color(30, 41, 59)
-    pdf.set_text_color(255, 255, 255)
-    pdf.set_font("Helvetica", "B", 9)
-    pdf.cell(65, 7, limpiar_latin1("Plaza Mayorista"), border=1, fill=True)
-    pdf.cell(30, 7, limpiar_latin1("Mínimo/Kg"), border=1, fill=True, align="R")
-    pdf.cell(30, 7, limpiar_latin1("Medio/Kg"), border=1, fill=True, align="R")
-    pdf.cell(30, 7, limpiar_latin1("Máximo/Kg"), border=1, fill=True, align="R")
-    pdf.cell(35, 7, limpiar_latin1("Empaque Local"), border=1, fill=True, align="R")
-    pdf.ln()
-
-    pdf.set_text_color(30, 41, 59)
-    pdf.set_font("Helvetica", "", 9)
-    for _, row in df_ultimo_dia.iterrows():
-        pdf.cell(65, 6, limpiar_latin1(str(row["mercado"])[:32]), border=1)
-        pdf.cell(30, 6, formato_cop(row["precio_min_kg"]), border=1, align="R")
-        pdf.cell(30, 6, formato_cop(row["precio_medio_kg"]), border=1, align="R")
-        pdf.cell(30, 6, formato_cop(row["precio_max_kg"]), border=1, align="R")
-        pdf.cell(35, 6, formato_cop(row["precio_equivalente_local"]), border=1, align="R")
-        pdf.ln()
-    pdf.ln(4)
-
-    # Sección 3: Simulación de Venta y Paridad en Finca
-    pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(
-        0,
-        8,
-        limpiar_latin1("  3. SIMULACIÓN DE VENTA Y PARIDAD EN FINCA (MARIQUITA)"),
-        fill=True,
-        ln=True,
-    )
-    pdf.ln(2)
-    pdf.set_font("Helvetica", "", 10)
-    pdf.cell(
-        95,
-        6,
-        limpiar_latin1(
-            f"Carga simulada: {cantidad_empaques} und ({cantidad_empaques * factor_kg:,.1f} kg)"
-        ),
-    )
-    pdf.cell(
-        95,
-        6,
-        limpiar_latin1(f"Ingreso bruto en central: {formato_cop(ingreso_bruto)} COP"),
-        ln=True,
-    )
-    pdf.cell(95, 6, limpiar_latin1(f"Flete estimado: {formato_cop(costo_flete)} COP/kg"))
-
-    if not df_eco.empty:
-        fila_prod = df_eco[df_eco["nombre_comercial"] == prod_seleccionado]
-        if not fila_prod.empty:
-            p_finca_kg = fila_prod["precio_neto_paridad_finca_kg"].iloc[0]
-            p_finca_emp = fila_prod["paridad_empaque_finca_cop"].iloc[0]
-            prima = fila_prod["prima_calidad_pct"].iloc[0]
-            pdf.cell(
-                95,
-                6,
-                limpiar_latin1(f"Precio Piso Finca: {formato_cop(p_finca_kg)} COP/kg"),
-                ln=True,
-            )
-            pdf.cell(
-                95,
-                6,
-                limpiar_latin1(f"Paridad Empaque Finca: {formato_cop(p_finca_emp)} COP"),
-            )
-            pdf.cell(95, 6, limpiar_latin1(f"Prima Calidad Extra: +{prima:.2f}%"), ln=True)
-        else:
-            pdf.ln()
-
-        pdf.ln(4)
-        # Sección 4: Matriz Económica Consolidada
-        pdf.set_font("Helvetica", "B", 11)
-        pdf.cell(
-            0,
-            8,
-            limpiar_latin1("  4. MATRIZ ECONÓMICA CONSOLIDADA (CANASTA MARIQUITA)"),
-            fill=True,
-            ln=True,
-        )
-        pdf.ln(2)
-
-        pdf.set_fill_color(30, 41, 59)
-        pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", "B", 8.5)
-        pdf.cell(52, 7, limpiar_latin1("Producto"), border=1, fill=True)
-        pdf.cell(35, 7, limpiar_latin1("Empaque Local"), border=1, fill=True)
-        pdf.cell(26, 7, limpiar_latin1("Mayorista/Kg"), border=1, fill=True, align="R")
-        pdf.cell(26, 7, limpiar_latin1("Finca/Kg"), border=1, fill=True, align="R")
-        pdf.cell(28, 7, limpiar_latin1("Finca/Empaque"), border=1, fill=True, align="R")
-        pdf.cell(23, 7, limpiar_latin1("Prima Extra"), border=1, fill=True, align="R")
-        pdf.ln()
-
-        pdf.set_text_color(30, 41, 59)
-        pdf.set_font("Helvetica", "", 8.5)
-        for _, r in df_eco.iterrows():
-            pdf.cell(52, 6, limpiar_latin1(str(r["nombre_comercial"])[:27]), border=1)
-            pdf.cell(35, 6, limpiar_latin1(str(r["unidad_local"])[:18]), border=1)
-            pdf.cell(26, 6, formato_cop(r["precio_medio_prom"]), border=1, align="R")
-            pdf.cell(26, 6, formato_cop(r["precio_neto_paridad_finca_kg"]), border=1, align="R")
-            pdf.cell(28, 6, formato_cop(r["paridad_empaque_finca_cop"]), border=1, align="R")
-            pdf.cell(23, 6, f"+{r['prima_calidad_pct']:.2f}%", border=1, align="R")
-            pdf.ln()
-
-    pdf.ln(5)
-    pdf.set_font("Helvetica", "I", 8)
-    pdf.set_text_color(100, 116, 139)
-    pdf.cell(
-        0,
-        5,
-        limpiar_latin1(
-            "Fuentes oficiales: DANE - SIPSA y Corporación de Abastos (Corabastos S.A.). "
-            "Herramienta de apoyo comercial para productores rurales."
-        ),
-        ln=True,
-    )
-
-    return bytes(pdf.output())
+@st.cache_data(ttl=600)
+def calcular_indicadores(flete: float, otros_costos_pct: float, plaza: str | None) -> pd.DataFrame:
+    return obtener_indicadores_economicos(flete, otros_costos_pct, plaza)
 
 
 def main() -> None:
@@ -293,170 +68,132 @@ def main() -> None:
     )
 
     df = cargar_datos_mercado()
-
     if df.empty:
-        with st.spinner("Inicializando base de datos y descargando precios actuales..."):
-            inicializar_base_datos()
-            etl = PipelineETLMariquita()
-            etl.ejecutar_pipeline_completo()
-            st.cache_data.clear()
-            df = cargar_datos_mercado()
+        st.error(
+            "Aún no hay datos en la base. Ejecuta el flujo **Actualizacion Diaria de Precios Agricolas** "
+            "(pestaña Actions de GitHub) o `python -m src.transform.etl_mariquita` y recarga la página."
+        )
+        st.stop()
 
-    # --- SECCIÓN 1: FILTROS INTERACTIVOS ---
+    dias_historico = df["fecha_captura"].nunique()
+    if dias_historico < 7:
+        st.warning(
+            f"Histórico corto: solo hay **{dias_historico}** fecha(s) de boletín. "
+            "Las tendencias y comparaciones serán más confiables a medida que se acumulen datos diarios."
+        )
+
+    # --- 1. FILTROS ---
     st.markdown("### 1. Selección de Producto Agropecuario")
     col_f1, col_f2 = st.columns(2)
-
     with col_f1:
         categorias = ["Todas"] + sorted(df["categoria_economica"].unique().tolist())
         cat_seleccionada = st.selectbox("Categoría Económica:", categorias)
 
-    df_filtrado = (
-        df if cat_seleccionada == "Todas" else df[df["categoria_economica"] == cat_seleccionada]
-    )
-
+    df_filtrado = df if cat_seleccionada == "Todas" else df[df["categoria_economica"] == cat_seleccionada]
+    productos = sorted(df_filtrado["nombre_comercial"].unique().tolist())
+    if not productos:
+        st.warning("No hay productos con datos en esta categoría.")
+        st.stop()
     with col_f2:
-        productos = sorted(df_filtrado["nombre_comercial"].unique().tolist())
         prod_seleccionado = st.selectbox("Producto Agrícola:", productos)
 
     df_prod = df_filtrado[df_filtrado["nombre_comercial"] == prod_seleccionado].copy()
+    ultimo = ultimo_precio_por_mercado(df_prod).sort_values("mercado").reset_index(drop=True)
 
-    # Obtener el último registro disponible POR CADA MERCADO
-    idx_ultimos = df_prod.groupby("mercado")["fecha_captura"].idxmax()
-    df_ultimo_dia = df_prod.loc[idx_ultimos].sort_values("mercado").copy()
-    fecha_reciente = df_ultimo_dia["fecha_captura"].max()
-
-    unidad_local = df_ultimo_dia["unidad_local"].iloc[0]
-    factor_kg = df_ultimo_dia["factor_conversion_kg"].iloc[0]
-    plazas_activas = " vs. ".join(df_ultimo_dia["mercado"].unique())
+    fecha_reciente = ultimo["fecha_captura"].max()
+    unidad_local = df_prod["unidad_local"].iloc[0]
+    factor_kg = float(df_prod["factor_conversion_kg"].iloc[0])
+    plazas_activas = " vs. ".join(ultimo["mercado"].tolist())
 
     st.info(
-        f"📅 **Último reporte:** {fecha_reciente.strftime('%Y-%m-%d')} | "
-        f"🏪 **Plazas comparadas:** {plazas_activas} | "
+        f"📅 **Último reporte:** {fecha_reciente:%Y-%m-%d} | 🏪 **Plazas:** {plazas_activas} | "
         f"📦 **Empaque Mariquita:** {unidad_local}"
     )
+    if len(ultimo) < 2:
+        st.caption("ℹ️ Este producto solo tiene una plaza con datos: aún no hay comparación entre plazas.")
 
-    # --- SECCIÓN 2: INDICADORES CLAVE (KPIs) ---
+    # --- 2. KPIs (2x2 para que se lean bien en el celular) ---
     st.markdown("### 2. Precios de Referencia Mayorista")
-    precio_medio_kg = df_ultimo_dia["precio_medio_kg"].mean()
-    precio_max_kg = df_ultimo_dia["precio_max_kg"].max()
-    precio_min_kg = df_ultimo_dia["precio_min_kg"].min()
-    precio_empaque_local = df_ultimo_dia["precio_equivalente_local"].mean()
+    precio_medio_kg = ultimo["precio_medio_kg"].mean()
+    precio_max_kg = ultimo["precio_max_kg"].max()
+    precio_min_kg = ultimo["precio_min_kg"].min()
+    precio_empaque_local = precio_medio_kg * factor_kg
 
-    kpi1, kpi2, kpi3, kpi4 = st.columns(4)
-    kpi1.metric(
-        label="Precio Medio (Kg)",
-        value=formato_cop(precio_medio_kg),
-        help="Promedio transado por kilogramo en centrales mayoristas",
+    k1, k2 = st.columns(2)
+    k1.metric(
+        "Precio Medio (kg)", formato_cop(precio_medio_kg),
+        help="Promedio de las plazas con dato, cada una en su fecha más reciente.",
     )
-    kpi2.metric(
-        label=f"Valor {unidad_local}",
-        value=formato_cop(precio_empaque_local),
-        delta="Referencia Mariquita",
-        delta_color="normal",
-        help=f"Equivalente calculado a {factor_kg} kg por empaque local",
+    k2.metric(
+        f"Valor {unidad_local}", formato_cop(precio_empaque_local),
+        help=f"Equivalente calculado a {factor_kg:g} kg por empaque local.",
     )
-    kpi3.metric(
-        label="Calidad Extra (Máx/Kg)",
-        value=formato_cop(precio_max_kg),
+    k3, k4 = st.columns(2)
+    k3.metric(
+        "Calidad Extra (Máx/kg)", formato_cop(precio_max_kg),
+        help="N/D cuando la fuente no publica precios por calidad (p. ej. DANE-SIPSA).",
     )
-    kpi4.metric(
-        label="Calidad Primera (Mín/Kg)",
-        value=formato_cop(precio_min_kg),
+    k4.metric(
+        "Calidad Primera (Mín/kg)", formato_cop(precio_min_kg),
+        help="N/D cuando la fuente no publica precios por calidad (p. ej. DANE-SIPSA).",
     )
 
     st.divider()
 
-        # --- SECCIÓN 3: SIMULADOR DE NEGOCIACIÓN PARA EL AGRICULTOR ---
+    # --- 3. SIMULADOR ---
     st.markdown("### 3. Calculadora de Venta para el Productor")
     col_sim1, col_sim2 = st.columns([1, 2])
-
     with col_sim1:
         cantidad_empaques = st.number_input(
-            f"Cantidad de unidades ({unidad_local}):",
-            min_value=1,
-            max_value=500,
-            value=10,
-            step=1,
+            f"Cantidad de unidades ({unidad_local}):", min_value=1, max_value=500, value=10, step=1
         )
-
+    peso_total_kg = cantidad_empaques * factor_kg
+    ingreso_bruto_central = peso_total_kg * precio_medio_kg
     with col_sim2:
-        peso_total_kg = cantidad_empaques * factor_kg
-        ingreso_bruto_central = peso_total_kg * precio_medio_kg
         st.success(
             f"📦 **Carga total:** {peso_total_kg:,.1f} kg  \n"
-            f"💰 **Valor bruto estimado en Central Mayorista:** **{formato_cop(ingreso_bruto_central)} COP**  \n"
-            f"*(Utiliza este valor como techo de referencia al negociar en finca o en la Plaza de Mariquita)*"
+            f"💰 **Valor bruto estimado en central mayorista:** **{formato_cop(ingreso_bruto_central)} COP**  \n"
+            "*(Es un valor de referencia antes de fletes y costos; no es el precio que recibirá en finca.)*"
         )
 
     st.divider()
 
-    # --- SECCIÓN 4: ANÁLISIS VISUAL Y COMPARATIVO ---
+    # --- 4. ANÁLISIS VISUAL ---
     st.markdown("### 4. Comportamiento por Plaza y Tendencia")
     tab1, tab2 = st.tabs(["📊 Comparativa por Mercado", "📈 Serie Histórica"])
 
     with tab1:
-        if len(df_ultimo_dia) > 1:
-            cols_plazas = st.columns(len(df_ultimo_dia))
-            precio_ref_max = df_ultimo_dia["precio_medio_kg"].max()
-            for idx_col, (_, fila_m) in enumerate(df_ultimo_dia.iterrows()):
-                brecha = fila_m["precio_medio_kg"] - precio_ref_max
-                etiqueta_delta = (
-                    "Mejor cotización"
-                    if brecha == 0
-                    else f"{formato_cop(brecha)} vs. mejor plaza"
-                )
-                cols_plazas[idx_col].metric(
-                    label=f"🏪 {fila_m['mercado']} ({fila_m['fecha_captura'].strftime('%m-%d')})",
-                    value=f"{formato_cop(fila_m['precio_medio_kg'])} /kg",
-                    delta=etiqueta_delta,
+        if len(ultimo) > 1:
+            precio_ref_max = ultimo["precio_medio_kg"].max()
+            cols_plazas = st.columns(len(ultimo))
+            for col, (_, fila) in zip(cols_plazas, ultimo.iterrows()):
+                brecha = fila["precio_medio_kg"] - precio_ref_max
+                col.metric(
+                    label=f"🏪 {fila['mercado']} ({fila['fecha_captura']:%m-%d})",
+                    value=f"{formato_cop(fila['precio_medio_kg'])} /kg",
+                    delta="Mejor cotización" if brecha == 0 else f"{formato_cop(brecha)} vs. mejor plaza",
                     delta_color="normal" if brecha == 0 else "inverse",
                 )
 
-        df_grafico = (
-            df_ultimo_dia.groupby("mercado", as_index=False)
-            .agg(
-                {
-                    "precio_min_kg": "min",
-                    "precio_medio_kg": "mean",
-                    "precio_max_kg": "max",
-                }
-            )
-            .rename(
-                columns={
-                    "precio_min_kg": "Calidad Primera (Mín)",
-                    "precio_medio_kg": "Precio Medio",
-                    "precio_max_kg": "Calidad Extra (Máx)",
-                }
-            )
-        )
+        df_grafico = ultimo[["mercado", *COL_PRECIOS]].rename(columns=COL_PRECIOS)
+        cols_series = list(COL_PRECIOS.values())
+        maximo = df_grafico[cols_series].max().max()
+        techo_y = None if pd.isna(maximo) else maximo * 1.22
 
-        # Gráfico con fondo y tipografía blindados (independiente del tema claro/oscuro del sistema)
         fig_barras = px.bar(
             df_grafico,
             x="mercado",
-            y=["Calidad Primera (Mín)", "Precio Medio", "Calidad Extra (Máx)"],
+            y=cols_series,
             barmode="group",
             text_auto="$,.0f",
             title=f"Comparativa de Precios por Calidad y Plaza — {prod_seleccionado}",
-            labels={
-                "value": "Precio por Kg (COP)",
-                "mercado": "",
-                "variable": "Calidad:",
-            },
+            labels={"value": "Precio por kg (COP)", "mercado": "", "variable": "Calidad:"},
             color_discrete_map={
-                "Calidad Primera (Mín)": "#94a3b8",  # Gris plata claro de alto contraste
-                "Precio Medio": "#38bdf8",           # Azul celeste vibrante
-                "Calidad Extra (Máx)": "#34d399",    # Verde esmeralda luminoso
+                "Calidad Primera (Mín)": "#94a3b8",
+                "Precio Medio": "#38bdf8",
+                "Calidad Extra (Máx)": "#34d399",
             },
         )
-
-        techo_y = (
-            df_grafico[["Calidad Primera (Mín)", "Precio Medio", "Calidad Extra (Máx)"]]
-            .max()
-            .max()
-            * 1.22
-        )
-
         fig_barras.update_traces(
             textposition="outside",
             textfont=dict(size=13, color="#ffffff", family="sans-serif"),
@@ -464,7 +201,6 @@ def main() -> None:
             marker_line_width=1.5,
             cliponaxis=False,
         )
-
         fig_barras.update_layout(
             template="plotly_dark",
             bargap=0.35,
@@ -473,221 +209,187 @@ def main() -> None:
             plot_bgcolor="#0f172a",
             paper_bgcolor="#0f172a",
             font=dict(color="#ffffff"),
-            title=dict(font=dict(size=17, color="#ffffff"), x=0.02, y=0.95),
+            title=dict(font=dict(size=16, color="#ffffff"), x=0.02, y=0.95),
             legend=dict(
-                bgcolor="#1e293b",
-                bordercolor="#475569",
-                borderwidth=1,
-                font=dict(color="#ffffff", size=12),
-                orientation="h",
-                yanchor="bottom",
-                y=1.03,
-                xanchor="right",
-                x=1,
+                bgcolor="#1e293b", bordercolor="#475569", borderwidth=1,
+                font=dict(color="#ffffff", size=12), orientation="h",
+                yanchor="bottom", y=1.03, xanchor="right", x=1,
             ),
-            xaxis=dict(
-                tickfont=dict(size=14, color="#ffffff"),
-                showgrid=False,
-                linecolor="#475569",
-            ),
+            xaxis=dict(tickfont=dict(size=13, color="#ffffff"), showgrid=False, linecolor="#475569"),
             yaxis=dict(
                 tickformat="$,.0f",
-                range=[0, techo_y],
+                range=[0, techo_y] if techo_y else None,
                 gridcolor="#1e293b",
                 title_font=dict(color="#e2e8f0"),
                 tickfont=dict(size=12, color="#e2e8f0"),
             ),
             margin=dict(t=95, b=45, l=65, r=30),
         )
-        st.plotly_chart(fig_barras, use_container_width=True)
+        st.plotly_chart(fig_barras)
+        if df_grafico[["Calidad Primera (Mín)", "Calidad Extra (Máx)"]].isna().all(axis=1).any():
+            st.caption("Las plazas sin barras de calidad no publican precios por calidad (solo precio medio).")
 
     with tab2:
-        if df_prod["fecha_captura"].nunique() > 1:
+        serie = df_prod.groupby(["fecha_captura", "mercado"], as_index=False)["precio_medio_kg"].mean()
+        if serie["fecha_captura"].nunique() > 1:
             fig_linea = px.line(
-                df_prod.sort_values("fecha_captura"),
+                serie.sort_values("fecha_captura"),
                 x="fecha_captura",
                 y="precio_medio_kg",
                 color="mercado",
                 markers=True,
-                title=f"Evolución Temporal del Precio Medio — {prod_seleccionado} ($/kg)",
-                labels={
-                    "fecha_captura": "Fecha del Boletín",
-                    "precio_medio_kg": "Precio Medio (COP/kg)",
-                    "mercado": "Mercado",
-                },
+                title=f"Evolución del Precio Medio — {prod_seleccionado} ($/kg)",
+                labels={"fecha_captura": "Fecha del Boletín", "precio_medio_kg": "Precio Medio (COP/kg)",
+                        "mercado": "Mercado"},
             )
             fig_linea.update_layout(
-                template="plotly_dark",
-                plot_bgcolor="#0f172a",
-                paper_bgcolor="#0f172a",
-                font=dict(color="#ffffff"),
-                yaxis_tickformat="$,.0f",
+                template="plotly_dark", plot_bgcolor="#0f172a", paper_bgcolor="#0f172a",
+                font=dict(color="#ffffff"), yaxis_tickformat="$,.0f",
             )
-            st.plotly_chart(fig_linea, use_container_width=True)
+            st.plotly_chart(fig_linea)
         else:
             st.info(
-                "ℹ️ Actualmente hay datos registrados de **1 sola jornada**. "
-                "A medida que el scraper recolecte boletines diarios, aquí se graficará la curva de tendencia."
+                "ℹ️ Solo hay datos de **una jornada** para este producto. "
+                "Cuando el flujo diario acumule más boletines se graficará la tendencia."
             )
 
     st.divider()
 
-    # --- SECCIÓN 5: ANÁLISIS ECONÓMICO Y PARIDAD EN FINCA ---
+    # --- 5. INDICADORES ECONÓMICOS ---
     st.markdown("### 5. Indicadores Económicos: Paridad en Finca y Prima de Calidad")
     st.caption(
-        "Estimación del precio piso justo en San Sebastián de Mariquita descontando el flete interdepartamental "
-        "y medición del incentivo económico por clasificación poscosecha."
+        "Referencia de ingreso neto en San Sebastián de Mariquita: precio mayorista menos merma/comisión y flete. "
+        "No es un precio garantizado; los supuestos deben validarse con productores y transportadores."
     )
 
-    costo_flete = st.slider(
-        "Costo estimado de flete desde Mariquita hacia Central Mayorista (COP/kg):",
-        min_value=100,
-        max_value=600,
-        value=280,
-        step=20,
-    )
+    c_flete, c_costos, c_plaza = st.columns(3)
+    with c_flete:
+        costo_flete = st.slider("Flete hacia la central (COP/kg):", min_value=100, max_value=600, value=280, step=20)
+    with c_costos:
+        otros_costos_pct = st.number_input(
+            "Merma y comisión de venta (% del precio):", min_value=0.0, max_value=50.0, value=0.0, step=1.0,
+            help="Supuesto editable. Por defecto 0 % hasta calibrarlo con productores en la plaza.",
+        )
+    with c_plaza:
+        opciones_plaza = ["Promedio de plazas"] + sorted(df["mercado"].unique().tolist())
+        plaza_sel = st.selectbox("Precio de referencia:", opciones_plaza)
+    plaza_param = None if plaza_sel == "Promedio de plazas" else plaza_sel
 
-    df_eco = obtener_indicadores_economicos(costo_flete_kg=float(costo_flete))
+    df_eco = calcular_indicadores(float(costo_flete), float(otros_costos_pct), plaza_param)
+    fila_eco = df_eco[df_eco["nombre_comercial"] == prod_seleccionado] if not df_eco.empty else pd.DataFrame()
 
-    if not df_eco.empty:
-        fila_prod_eco = df_eco[df_eco["nombre_comercial"] == prod_seleccionado]
-        if not fila_prod_eco.empty:
-            paridad_kg = fila_prod_eco["precio_neto_paridad_finca_kg"].iloc[0]
-            paridad_empaque = fila_prod_eco["paridad_empaque_finca_cop"].iloc[0]
-            prima_pct = fila_prod_eco["prima_calidad_pct"].iloc[0]
+    if fila_eco.empty:
+        st.info("Este producto no tiene precio en la plaza de referencia elegida.")
+    else:
+        r = fila_eco.iloc[0]
+        e1, e2, e3 = st.columns(3)
+        e1.metric(
+            "Paridad en finca (kg)", formato_cop(r["precio_neto_paridad_finca_kg"]),
+            delta=f"-{formato_cop(costo_flete)} flete", delta_color="inverse",
+        )
+        e2.metric(
+            f"Paridad {unidad_local}", formato_cop(r["paridad_empaque_finca_cop"]),
+            help="Ingreso neto de referencia por empaque, después de flete y costos.",
+        )
+        e3.metric(
+            "Prima por Calidad Extra", formato_pct(r["prima_calidad_pct"]),
+            help="(Máx − Mín) / Mín. Solo se calcula donde la fuente publica precios por calidad; N/D en el resto.",
+        )
+        if r["precio_neto_paridad_finca_kg"] <= 0:
+            st.warning("El flete y los costos igualan o superan el precio de referencia: no queda ingreso neto.")
 
-            e1, e2, e3 = st.columns(3)
-            e1.metric(
-                label="Precio Piso Finca (Kg)",
-                value=formato_cop(paridad_kg),
-                delta=f"-{formato_cop(costo_flete)} flete",
-                delta_color="inverse",
-            )
-            e2.metric(
-                label=f"Paridad {unidad_local} en Finca",
-                value=formato_cop(paridad_empaque),
-                help="Valor mínimo justo que debería recibir el productor en Mariquita",
-            )
-            e3.metric(
-                label="Prima por Calidad Extra",
-                value=f"+{prima_pct:.1f}%",
-                help="Ganancia adicional porcentual frente a Calidad Primera",
-            )
-
-        with st.expander("📊 Ver matriz económica consolidada de todos los productos", expanded=True):
-            df_vista_eco = df_eco[
-                [
-                    "nombre_comercial",
-                    "unidad_local",
-                    "precio_medio_prom",
-                    "precio_neto_paridad_finca_kg",
-                    "paridad_empaque_finca_cop",
-                    "prima_calidad_pct",
-                ]
-            ].copy()
-
-            # Formatear columnas monetarias y porcentuales
-            df_vista_eco["Mayorista ($/kg)"] = df_vista_eco["precio_medio_prom"].apply(formato_cop)
-            df_vista_eco["Paridad Finca ($/kg)"] = df_vista_eco["precio_neto_paridad_finca_kg"].apply(formato_cop)
-            df_vista_eco["Paridad Empaque ($)"] = df_vista_eco["paridad_empaque_finca_cop"].apply(formato_cop)
-            df_vista_eco["Prima Calidad (%)"] = df_vista_eco["prima_calidad_pct"].apply(lambda x: f"{x:.2f}%")
-
-            df_vista_eco = df_vista_eco[
-                [
-                    "nombre_comercial",
-                    "unidad_local",
-                    "Mayorista ($/kg)",
-                    "Paridad Finca ($/kg)",
-                    "Paridad Empaque ($)",
-                    "Prima Calidad (%)",
-                ]
-            ].rename(
-                columns={
-                    "nombre_comercial": "Producto",
-                    "unidad_local": "Empaque Local",
+    with st.expander("📊 Ver matriz económica consolidada de todos los productos"):
+        if df_eco.empty:
+            st.info("Sin datos para la plaza de referencia elegida.")
+        else:
+            vista = pd.DataFrame(
+                {
+                    "Producto": df_eco["nombre_comercial"],
+                    "Empaque Local": df_eco["unidad_local"],
+                    "Mayorista ($/kg)": df_eco["precio_medio_prom"].apply(formato_cop),
+                    "Paridad Finca ($/kg)": df_eco["precio_neto_paridad_finca_kg"].apply(formato_cop),
+                    "Paridad Empaque ($)": df_eco["paridad_empaque_finca_cop"].apply(formato_cop),
+                    "Prima Calidad": df_eco["prima_calidad_pct"].apply(lambda x: formato_pct(x, 2)),
+                    "Plazas": df_eco["n_plazas"],
                 }
             )
-            st.dataframe(df_vista_eco, use_container_width=True, hide_index=True)
+            st.dataframe(vista, hide_index=True)
 
-        # --- SECCIÓN 6: TABLA DETALLADA DE AUDITORÍA ---
+    # --- 6. AUDITORÍA ---
     with st.expander("📋 Ver tabla detallada de registros y fuentes"):
-        df_auditoria = df_prod.copy()
-        df_auditoria["Fecha"] = df_auditoria["fecha_captura"].dt.strftime("%Y-%m-%d")
-        df_auditoria["Mínimo ($/kg)"] = df_auditoria["precio_min_kg"].apply(formato_cop)
-        df_auditoria["Medio ($/kg)"] = df_auditoria["precio_medio_kg"].apply(formato_cop)
-        df_auditoria["Máximo ($/kg)"] = df_auditoria["precio_max_kg"].apply(formato_cop)
-        df_auditoria["Equivalente Local ($)"] = df_auditoria["precio_equivalente_local"].apply(formato_cop)
-
-        columnas_vista = [
-            "Fecha",
-            "mercado",
-            "producto_origen",
-            "presentacion_origen",
-            "Mínimo ($/kg)",
-            "Medio ($/kg)",
-            "Máximo ($/kg)",
-            "Equivalente Local ($)",
-            "fuente_origen",
-        ]
+        aud = df_prod.sort_values("fecha_captura", ascending=False).copy()
+        aud["Fecha"] = aud["fecha_captura"].dt.strftime("%Y-%m-%d")
+        aud["Mínimo ($/kg)"] = aud["precio_min_kg"].apply(formato_cop)
+        aud["Medio ($/kg)"] = aud["precio_medio_kg"].apply(formato_cop)
+        aud["Máximo ($/kg)"] = aud["precio_max_kg"].apply(formato_cop)
+        aud["Equivalente Local ($)"] = aud["precio_equivalente_local"].apply(formato_cop)
         st.dataframe(
-            df_auditoria[columnas_vista].rename(
+            aud[["Fecha", "mercado", "producto_origen", "presentacion_origen", "Mínimo ($/kg)",
+                 "Medio ($/kg)", "Máximo ($/kg)", "Equivalente Local ($)", "fuente_origen"]].rename(
                 columns={
-                    "mercado": "Plaza Mayorista",
-                    "producto_origen": "Producto en Boletín",
-                    "presentacion_origen": "Presentación",
-                    "fuente_origen": "Fuente Oficial",
+                    "mercado": "Plaza Mayorista", "producto_origen": "Producto en Boletín",
+                    "presentacion_origen": "Presentación", "fuente_origen": "Fuente Oficial",
                 }
             ),
-            use_container_width=True,
             hide_index=True,
         )
 
     st.divider()
 
-    
-        # --- SECCIÓN 7: DESCARGA DE INFORME CONSOLIDADO ---
+    # --- 7. DESCARGAS ---
     st.markdown("### 6. Descarga de Informe Ejecutivo")
     st.caption(
-        "Descarga un reporte oficial en PDF con los precios mayoristas, la comparativa entre plazas, "
-        "tu simulación de venta y la matriz de paridad en finca para Mariquita."
+        "Reporte en PDF con precios mayoristas, comparativa entre plazas, tu simulación de venta y la matriz de "
+        "paridad en finca. Pulsa «Generar» y luego descarga."
     )
 
-    informe_pdf = generar_pdf_informe(
-        prod_seleccionado=prod_seleccionado,
-        categoria=cat_seleccionada,
-        fecha_reciente=fecha_reciente,
-        unidad_local=unidad_local,
-        factor_kg=factor_kg,
-        precio_medio_kg=precio_medio_kg,
-        precio_empaque_local=precio_empaque_local,
-        precio_max_kg=precio_max_kg,
-        precio_min_kg=precio_min_kg,
-        cantidad_empaques=cantidad_empaques,
-        ingreso_bruto=ingreso_bruto_central,
-        costo_flete=costo_flete,
-        df_ultimo_dia=df_ultimo_dia,
-        df_eco=df_eco,
+    clave_informe = (
+        prod_seleccionado, int(cantidad_empaques), int(costo_flete),
+        float(otros_costos_pct), plaza_sel, str(fecha_reciente.date()),
     )
+    if st.button("⚙️ Generar informe PDF"):
+        with st.spinner("Generando PDF..."):
+            st.session_state["informe_pdf"] = {
+                "clave": clave_informe,
+                "bytes": generar_pdf_informe(
+                    producto=prod_seleccionado,
+                    categoria=df_prod["categoria_economica"].iloc[0],
+                    fecha_reciente=fecha_reciente,
+                    unidad_local=unidad_local,
+                    factor_kg=factor_kg,
+                    precio_medio_kg=precio_medio_kg,
+                    precio_empaque_local=precio_empaque_local,
+                    precio_max_kg=precio_max_kg,
+                    precio_min_kg=precio_min_kg,
+                    cantidad_empaques=int(cantidad_empaques),
+                    ingreso_bruto=ingreso_bruto_central,
+                    costo_flete=float(costo_flete),
+                    otros_costos_pct=float(otros_costos_pct),
+                    plaza_paridad=plaza_sel,
+                    df_ultimo_dia=ultimo,
+                    df_eco=df_eco,
+                ),
+            }
 
-    col_desc1, col_desc2 = st.columns(2)
-    with col_desc1:
-        st.download_button(
-            label="📕 Descargar Informe Ejecutivo (.PDF)",
-            data=informe_pdf,
-            file_name=f"Informe_Mercados_Mariquita_{datetime.now().strftime('%Y%m%d')}.pdf",
-            mime="application/pdf",
-            use_container_width=True,
-        )
-
-    with col_desc2:
-        if not df_eco.empty:
-            csv_economico = df_eco.to_csv(index=False).encode("utf-8-sig")
+    informe = st.session_state.get("informe_pdf")
+    col_d1, col_d2 = st.columns(2)
+    with col_d1:
+        if informe and informe["clave"] == clave_informe:
             st.download_button(
-                label="📊 Descargar Matriz Económica Completa (.CSV)",
-                data=csv_economico,
-                file_name=f"Matriz_Economica_Mariquita_{datetime.now().strftime('%Y%m%d')}.csv",
+                "📕 Descargar Informe Ejecutivo (.PDF)",
+                data=informe["bytes"],
+                file_name=f"Informe_Mercados_Mariquita_{datetime.now():%Y%m%d}.pdf",
+                mime="application/pdf",
+            )
+        elif informe:
+            st.caption("Cambiaste los parámetros: vuelve a generar el informe.")
+    with col_d2:
+        if not df_eco.empty:
+            st.download_button(
+                "📊 Descargar Matriz Económica (.CSV)",
+                data=df_eco.to_csv(index=False).encode("utf-8-sig"),
+                file_name=f"Matriz_Economica_Mariquita_{datetime.now():%Y%m%d}.csv",
                 mime="text/csv",
-                use_container_width=True,
             )
 
 

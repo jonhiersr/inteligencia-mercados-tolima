@@ -9,9 +9,15 @@ on:
 permissions:
   contents: write
 
+# Evita dos ejecuciones simultáneas sobre la misma base de datos
+concurrency:
+  group: actualizar-precios
+  cancel-in-progress: false
+
 jobs:
   ejecutar-etl:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Descargar repositorio
@@ -26,7 +32,11 @@ jobs:
       - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Pruebas automáticas (no tocan la red)
+        run: |
+          python -m pytest -q
 
       - name: Ejecutar Pipeline ETL (Corabastos y DANE-SIPSA)
         run: |
@@ -37,4 +47,18 @@ jobs:
           git config --local user.email "jonhiersr@gmail.com"
           git config --local user.name "Jonhier Saavedra"
           git add -f data/database/precios_mariquita.db data/processed/series_precios_mariquita.csv data/processed/indicadores_economicos_mariquita.csv
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Actualizacion automatica boletines $(date +'%Y-%m-%d')" && git push)
+          if git diff --staged --quiet; then
+            echo "Sin cambios que guardar."
+          else
+            git commit -m "Actualizacion automatica boletines $(date +'%Y-%m-%d')"
+            git pull --rebase --autostash
+            git push
+          fi
+
+      - name: Conservar bitácora ante fallos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitacora-etl
+          path: logs/
+          if-no-files-found: ignore

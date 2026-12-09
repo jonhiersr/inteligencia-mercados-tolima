@@ -32,11 +32,12 @@ for ruta in sorted(glob.glob("data/raw/*.pdf")):
                 if any(k in linea for k in claves):
                     print(ruta[-12:], "pág", i + 1, "|", linea[:110])
 
-for ruta in sorted(glob.glob("data/raw/SIPSA_*.xls*")):
-    xl = pd.ExcelFile(ruta)
-    for hoja in xl.sheet_names:
-        df = xl.parse(hoja, header=None).astype(str)
-        for _, fila in df.iterrows():
-            txt = " ".join(fila).upper()
-            if any(k in txt for k in claves) and ("IBAGU" in txt or "CORABASTOS" in txt):
-                print(ruta[-20:], hoja, "|", txt[:110])
+archivos = sorted(glob.glob("data/raw/SIPSA_*.xls*"))
+print("Archivos SIPSA encontrados:", len(archivos))
+for ruta in archivos:
+    for hoja, df in pd.read_excel(ruta, sheet_name=None, header=None).items():
+        print("--", ruta[-25:], "| hoja:", hoja, "| filas:", len(df))
+        for i, fila in df.iterrows():
+            txt = " ".join(str(v) for v in fila if pd.notna(v)).upper()
+            if any(k in txt for k in claves):
+                print("  fila", i, "|", txt[:120])

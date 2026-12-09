@@ -1,9 +1,0 @@
-﻿categoria_economica,nombre_comercial,unidad_local,factor_conversion_kg,precio_min_prom,precio_medio_prom,precio_max_prom,valor_empaque_local,prima_calidad_pct,precio_neto_paridad_finca_kg,paridad_empaque_finca_cop
-Citricos,Limón Tahití / Común,Bulto (45 kg),45.0,3080.072,3227.2,3345.6440000000002,145224.0,8.62,2947.2,132624.0
-Citricos,Naranja Valencia / Tangelo,Bulto (50 kg),50.0,2153.3571428571427,2247.1428571428573,2283.785714285714,112357.14285714286,6.06,1967.14,98357.0
-Frutas Tropicales,Aguacate Papelillo / Lorena,Canastilla (22 kg),22.0,10010.0,10600.0,10990.0,233200.0,9.79,10320.0,227040.0
-Frutas Tropicales,Guanábana,Canastilla (20 kg),20.0,4500.0,5000.0,5000.0,100000.0,11.11,4720.0,94400.0
-Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),24.0,2070.4957142857143,2177.285714285714,2220.772857142857,52254.857142857145,7.26,1897.29,45535.0
-Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),22.0,3056.68125,3318.875,3381.06875,73015.25,10.61,3038.88,66855.0
-Transitorios,Plátano Hartón Verde,Racimo (25 kg),25.0,2520.19,2700.2,2780.21,67505.0,10.32,2420.2,60505.0
-Transitorios,Yuca Armenia / Llanera,Bolsa (30 kg),30.0,2030.6080000000002,2158.4,2219.792,64752.0,9.32,1878.4,56352.0

@@ -1,4 +1,21 @@
 ﻿fecha_captura,categoria_economica,nombre_comercial,unidad_local,mercado,producto_origen,presentacion_origen,precio_min_kg,precio_medio_kg,precio_max_kg,precio_equivalente_local,variacion_dia,fuente_origen
+2026-12-11,Frutas Tropicales,Aguacate Hass,Canastilla (20 kg),Corabastos S.A.,AGUACATE HASS,TONELADA (1000 TONELADA),7500.0,7750.0,8000.0,155000.0,Estable,CORABASTOS_PDF
+2026-12-11,Frutas Tropicales,Aguacate Papelillo / Lorena,Canastilla (22 kg),Corabastos S.A.,AGUACATE PIELES VERDES X TONELADA,TONELADA (1000 TONELADA),6500.0,6750.0,7000.0,148500.0,Estable,CORABASTOS_PDF
+2026-12-11,Frutas Tropicales,Guanábana,Canastilla (20 kg),Corabastos S.A.,GUANABANA,KILO (1 KILO),4500.0,4750.0,5000.0,95000.0,Estable,CORABASTOS_PDF
+2026-12-11,Cítricos,Limón Tahití / Común,Bulto (45 kg),Corabastos S.A.,LIMON TAHITI,BULTO (70 BULTO),3214.29,3250.0,3285.71,146250.0,Estable,CORABASTOS_PDF
+2026-12-11,Cítricos,Limón Tahití / Común,Bulto (45 kg),Corabastos S.A.,LIMON COMUN,BULTO (70 BULTO),2071.43,2107.14,2142.86,94821.3,Estable,CORABASTOS_PDF
+2026-12-11,Cítricos,Limón Tahití / Común,Bulto (45 kg),Plaza de Mercado La 21 (SIPSA),LIMON TAHITI,Kilogramo DANE-SIPSA,,3150.0,,141750.0,N/A,DANE_SIPSA
+2026-12-11,Cítricos,Limón Tahití / Común,Bulto (45 kg),Plaza de Mercado La 21 (SIPSA),LIMON COMUN,Kilogramo DANE-SIPSA,,4000.0,,180000.0,N/A,DANE_SIPSA
+2026-12-11,Cítricos,Naranja Valencia / Tangelo,Bulto (50 kg),Corabastos S.A.,NARANJA VALENCIA,BULTO (50 BULTO),2900.0,2950.0,3000.0,147500.0,Estable,CORABASTOS_PDF
+2026-12-11,Agroindustria,Panela Redonda / Cuadrada,Caja (24 kg),Corabastos S.A.,PANELA,CAJA (20 CAJA),4500.0,4500.0,4500.0,108000.0,Estable,CORABASTOS_PDF
+2026-12-11,Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),Corabastos S.A.,PAPAYA MARADOL,CAJA DE MADERA (18 CAJA DE MADERA),2388.89,2444.44,2500.0,58666.56,Estable,CORABASTOS_PDF
+2026-12-11,Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),Plaza de Mercado La 21 (SIPSA),PAPAYA MARADOL,Kilogramo DANE-SIPSA,,2000.0,,48000.0,N/A,DANE_SIPSA
+2026-12-11,Transitorios,Plátano Hartón Verde,Racimo (25 kg),Corabastos S.A.,PLATANO HARTON,CANASTILLA (22 CANASTILLA),3409.09,3522.73,3636.36,88068.25,Estable,CORABASTOS_PDF
+2026-12-11,Transitorios,Plátano Hartón Verde,Racimo (25 kg),Corabastos S.A.,PLATANO HARTON,BOLSA (20 BOLSA),2750.0,2875.0,3000.0,71875.0,Estable,CORABASTOS_PDF
+2026-12-11,Transitorios,Plátano Hartón Verde,Racimo (25 kg),Plaza de Mercado La 21 (SIPSA),PLATANO HARTON VERDE,Kilogramo DANE-SIPSA,,3720.0,,93000.0,N/A,DANE_SIPSA
+2026-12-11,Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),Corabastos S.A.,TOMATE LARGA VIDA,KILO (1 KILO),3500.0,3750.0,4000.0,82500.0,Estable,CORABASTOS_PDF
+2026-12-11,Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),Corabastos S.A.,TOMATE CHONTO,KILO (1 KILO),2800.0,2900.0,3000.0,63800.0,Estable,CORABASTOS_PDF
+2026-12-11,Transitorios,Yuca Armenia / Llanera,Bolsa (30 kg),Corabastos S.A.,YUCA LLANERA,BOLSA (30 BOLSA),2166.67,2250.0,2333.33,67500.0,Estable,CORABASTOS_PDF
 2026-12-10,Frutas Tropicales,Aguacate Hass,Canastilla (20 kg),Corabastos S.A.,AGUACATE HASS,TONELADA (1000 TONELADA),7500.0,7750.0,8000.0,155000.0,Estable,CORABASTOS_PDF
 2026-12-10,Frutas Tropicales,Aguacate Papelillo / Lorena,Canastilla (22 kg),Corabastos S.A.,AGUACATE PIELES VERDES X TONELADA,TONELADA (1000 TONELADA),6500.0,6750.0,7000.0,148500.0,Estable,CORABASTOS_PDF
 2026-12-10,Frutas Tropicales,Guanábana,Canastilla (20 kg),Corabastos S.A.,GUANABANA,KILO (1 KILO),4500.0,4750.0,5000.0,95000.0,Estable,CORABASTOS_PDF

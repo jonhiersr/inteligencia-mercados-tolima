@@ -1,11 +1,11 @@
 ﻿categoria_economica,nombre_comercial,unidad_local,factor_conversion_kg,fecha_referencia,n_plazas,precio_min_prom,precio_medio_prom,precio_max_prom,prima_calidad_pct,valor_empaque_local,precio_neto_paridad_finca_kg,paridad_empaque_finca_cop
-Agroindustria,Panela Redonda / Cuadrada,Caja (24 kg),24.0,2026-12-21,1,4500.0,4500.0,4500.0,0.0,108000.0,4220.0,101280.0
-Cítricos,Limón Tahití / Común,Bulto (45 kg),45.0,2026-12-21,2,1357.14,2485.715,2285.71,68.42,111857.0,2205.72,99257.0
-Cítricos,Naranja Valencia / Tangelo,Bulto (50 kg),50.0,2026-12-21,2,3100.0,2430.0,3200.0,3.23,121500.0,2150.0,107500.0
-Frutas Tropicales,Aguacate Hass,Canastilla (20 kg),20.0,2026-12-21,1,7500.0,7750.0,8000.0,6.67,155000.0,7470.0,149400.0
-Frutas Tropicales,Aguacate Papelillo / Lorena,Canastilla (22 kg),22.0,2026-12-21,2,6500.0,9875.0,7000.0,7.69,217250.0,9595.0,211090.0
-Frutas Tropicales,Guanábana,Canastilla (20 kg),20.0,2026-12-21,1,4500.0,4750.0,5000.0,11.11,95000.0,4470.0,89400.0
-Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),24.0,2026-12-21,2,1555.56,1718.06,1666.67,7.14,41233.0,1438.06,34513.0
-Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),22.0,2026-12-21,2,4500.0,4283.5,6000.0,33.33,94237.0,4003.5,88077.0
-Transitorios,Plátano Hartón Verde,Racimo (25 kg),25.0,2026-12-21,2,2750.0,3389.4325,3636.36,32.23,84736.0,3109.43,77736.0
-Transitorios,Yuca Armenia / Llanera,Bolsa (30 kg),30.0,2026-12-21,2,2166.67,2146.0,2333.33,7.69,64380.0,1866.0,55980.0
+Agroindustria,Panela Redonda / Cuadrada,Caja (24 kg),24.0,2026-12-22,1,4500.0,4500.0,4500.0,0.0,108000.0,4220.0,101280.0
+Cítricos,Limón Tahití / Común,Bulto (45 kg),45.0,2026-12-22,2,2071.43,2878.5699999999997,3142.86,51.72,129536.0,2598.57,116936.0
+Cítricos,Naranja Valencia / Tangelo,Bulto (50 kg),50.0,2026-12-22,2,3100.0,2430.0,3200.0,3.23,121500.0,2150.0,107500.0
+Frutas Tropicales,Aguacate Hass,Canastilla (20 kg),20.0,2026-12-22,1,7500.0,7750.0,8000.0,6.67,155000.0,7470.0,149400.0
+Frutas Tropicales,Aguacate Papelillo / Lorena,Canastilla (22 kg),22.0,2026-12-22,2,6500.0,9875.0,7000.0,7.69,217250.0,9595.0,211090.0
+Frutas Tropicales,Guanábana,Canastilla (20 kg),20.0,2026-12-22,1,4500.0,4750.0,5000.0,11.11,95000.0,4470.0,89400.0
+Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),24.0,2026-12-22,2,1555.56,1718.06,1666.67,7.14,41233.0,1438.06,34513.0
+Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),22.0,2026-12-22,2,4500.0,4283.5,6000.0,33.33,94237.0,4003.5,88077.0
+Transitorios,Plátano Hartón Verde,Racimo (25 kg),25.0,2026-12-22,2,2750.0,3389.4325,3636.36,32.23,84736.0,3109.43,77736.0
+Transitorios,Yuca Armenia / Llanera,Bolsa (30 kg),30.0,2026-12-22,2,2166.67,2146.0,2333.33,7.69,64380.0,1866.0,55980.0

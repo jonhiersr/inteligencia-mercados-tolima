@@ -48,7 +48,10 @@ def aplicar_estilo(fig, titulo: str, alto: int = 460):
             bgcolor="rgba(0,0,0,0)", borderwidth=0, title_text="",
             font=dict(size=14, color=TEXTO), itemsizing="constant",
         ),
-        hoverlabel=dict(bgcolor="#1e293b", bordercolor="#475569", font=dict(size=14, color=TEXTO)),
+        # Recuadro del cursor: fondo claro y letra oscura. Streamlit puede forzar un fondo claro;
+        # con letra oscura se lee bien en cualquier caso.
+        hoverlabel=dict(bgcolor="#f8fafc", bordercolor="#94a3b8", align="left",
+                        font=dict(size=14, color="#0f172a")),
         margin=dict(t=105, b=50, l=70, r=30),
         xaxis=dict(showgrid=False, linecolor="#475569", tickfont=dict(size=13, color=TEXTO_SUAVE),
                    title_font=dict(size=14, color=TEXTO_SUAVE)),

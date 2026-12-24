@@ -59,7 +59,7 @@ PRODUCTOS_INICIALES = [
     ("FRU_PAP_01", "Papaya Maradol / Melona", "Frutas Tropicales", "Canastilla (24 kg)", 24.0),
     ("FRU_LIM_01", "Limón Tahití / Común", "Cítricos", "Bulto (45 kg)", 45.0),
     ("FRU_NAR_01", "Naranja Valencia / Tangelo", "Cítricos", "Bulto (50 kg)", 50.0),
-    ("TUB_PLA_01", "Plátano Hartón Verde", "Transitorios", "Racimo (25 kg)", 25.0),
+    ("TUB_PLA_01", "Plátano Hartón Verde", "Permanentes", "Racimo (25 kg)", 25.0),
     ("TUB_YUC_01", "Yuca Armenia / Llanera", "Transitorios", "Bolsa (30 kg)", 30.0),
     ("HOR_TOM_01", "Tomate Chonto / Larga Vida", "Hortalizas", "Canastilla (22 kg)", 22.0),
     ("AGR_PAN_01", "Panela Redonda / Cuadrada", "Agroindustria", "Caja (24 kg)", 24.0),
@@ -67,8 +67,8 @@ PRODUCTOS_INICIALES = [
 ]
 
 MERCADOS_INICIALES = [
-    ("CORABASTOS_BOG", "Corabastos S.A.", "Bogotá D.C.", 185.0),
-    ("PLAZA_LA21_IBA", "Plaza de Mercado La 21 (SIPSA)", "Ibagué, Tolima", 115.0),
+    ("CORABASTOS_BOG", "Corabastos S.A.", "Bogotá D.C.", 178.57),
+    ("PLAZA_LA21_IBA", "Plaza de Mercado La 21 (SIPSA)", "Ibagué, Tolima", 111.68),
     ("PLAZA_MARIQUITA", "Plaza de Mercado Mayor", "San Sebastián de Mariquita", 0.0),
 ]
 

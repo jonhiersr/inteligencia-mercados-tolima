@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from src.database import db_setup
+from src.transform.fletes import fletes_por_kg
 from src.utils import BASE_DIR, configurar_logging
 
 configurar_logging()
@@ -57,7 +58,7 @@ def ultimo_precio_por_mercado(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def obtener_indicadores_economicos(
-    costo_flete_kg: float = 280.0,
+    costo_flete_kg: float | dict[str, float] | None = None,
     otros_costos_pct: float = 0.0,
     plaza: str | None = None,
 ) -> pd.DataFrame:
@@ -65,6 +66,7 @@ def obtener_indicadores_economicos(
 
     - precio_neto_paridad_finca_kg = precio_medio * (1 - otros_costos_pct/100) - flete
       (referencia de ingreso neto; NO es un precio garantizado ni un "precio justo").
+    - costo_flete_kg: valor único, diccionario {plaza: COP/kg} o None (SICE-TAC con vehículo lleno).
     - prima_calidad_pct = (máx - mín) / mín, solo donde la fuente publica ambos precios reales.
     - plaza: nombre de la plaza de referencia; None promedia las plazas disponibles.
     """
@@ -81,6 +83,16 @@ def obtener_indicadores_economicos(
         ultimo = ultimo[ultimo["mercado"] == plaza]
     if ultimo.empty:
         return pd.DataFrame()
+
+    if costo_flete_kg is None:
+        costo_flete_kg = fletes_por_kg()
+    if isinstance(costo_flete_kg, dict):
+        flete = ultimo["mercado"].map(costo_flete_kg)
+        if flete.isna().any():
+            raise ValueError(f"Sin flete para: {sorted(ultimo.loc[flete.isna(), 'mercado'].unique())}")
+    else:
+        flete = float(costo_flete_kg)
+    ultimo = ultimo.assign(flete=flete)
 
     # Prima por fila (mercado) y solo con rango real.
     valido = ultimo["precio_min_kg"].notna() & ultimo["precio_max_kg"].notna() & (ultimo["precio_min_kg"] > 0)
@@ -104,13 +116,14 @@ def obtener_indicadores_economicos(
             precio_medio_prom=("precio_medio_kg", "mean"),
             precio_max_prom=("precio_max_kg", "mean"),
             prima_calidad_pct=("prima", "mean"),
+            flete_prom_kg=("flete", "mean"),
         )
     )
 
     resumen["valor_empaque_local"] = (resumen["precio_medio_prom"] * resumen["factor_conversion_kg"]).round(0)
     resumen["prima_calidad_pct"] = resumen["prima_calidad_pct"].round(2)
     resumen["precio_neto_paridad_finca_kg"] = (
-        resumen["precio_medio_prom"] * (1 - otros_costos_pct / 100.0) - costo_flete_kg
+        resumen["precio_medio_prom"] * (1 - otros_costos_pct / 100.0) - resumen["flete_prom_kg"]
     ).round(2)
     resumen["paridad_empaque_finca_cop"] = (
         resumen["precio_neto_paridad_finca_kg"] * resumen["factor_conversion_kg"]

@@ -121,6 +121,11 @@ def test_indicadores_usan_ultimo_precio_y_prima_solo_con_rango_real():
         assert r["n_plazas"] == 2
         assert round(r["prima_calidad_pct"], 2) == 10.0  # solo Corabastos tiene rango: (2200-2000)/2000
 
+        # Flete distinto por plaza: cada precio descuenta el suyo y luego se promedia
+        d = eco.obtener_indicadores_economicos(
+            {"Corabastos S.A.": 100.0, "Plaza de Mercado La 21 (SIPSA)": 50.0}).iloc[0]
+        assert d["precio_neto_paridad_finca_kg"] == 2475.0  # (2000 + 2950) / 2
+
         # Solo SIPSA: sin prima (NaN), no la constante artificial de 10,5 %
         s = eco.obtener_indicadores_economicos(plaza="Plaza de Mercado La 21 (SIPSA)").iloc[0]
         assert pd.isna(s["prima_calidad_pct"])

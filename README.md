@@ -60,7 +60,8 @@ El modelo contempla **12 productos** de la economía campesina de Mariquita y su
 | **Frutas Exóticas** | Mangostino | Canastilla (18) |
 | **Frutas Tropicales** | Aguacate Papelillo/Lorena, Aguacate Hass, Guanábana, Papaya Maradol/Melona | Canastilla (20–24) |
 | **Cítricos** | Limón Tahití/Común, Naranja Valencia/Tangelo | Bulto (45–50) |
-| **Transitorios** | Plátano Hartón Verde, Yuca Armenia/Llanera | Racimo (25) / Bolsa (30) |
+| **Permanentes** | Plátano Hartón Verde | Racimo (25) |
+| **Transitorios** | Yuca Armenia/Llanera | Bolsa (30) |
 | **Hortalizas** | Tomate Chonto/Larga Vida | Canastilla (22) |
 | **Agroindustria** | Panela Redonda/Cuadrada, Cacao Seco | Caja (24) / Arroba (12,5) |
 
@@ -89,9 +90,9 @@ El ETL termina con código de salida 1 si **ninguna** fuente respondió, para qu
 
 ## 🧮 Metodología y Limitaciones
 
-* **Corabastos:** el boletín trae precio Extra y Primera por empaque. El rango por kg se obtiene dividiendo cada precio entre la cantidad del empaque, y el **precio medio** es el punto medio entre ambas calidades. *(Interpretación de las columnas por confirmar contra un boletín real.)*
+* **Corabastos:** el boletín trae precio Extra y Primera por empaque. El rango por kg se obtiene dividiendo cada precio entre la cantidad del empaque, y el **precio medio** es el punto medio entre ambas calidades. El extractor contrasta el resultado con el precio por unidad que publica el boletín y descarta los valores fuera de rango.
 * **DANE - SIPSA:** se toma el precio que el anexo publica para Ibagué. Si el anexo trae mínimo y máximo (se detectan por encabezado) se cargan; **si no los trae quedan vacíos (N/D). No se inventan rangos.** La fecha del anexo se lee del archivo; si no aparece, se usa la fecha de descarga y queda registrado en la bitácora.
-* **Paridad en finca** = precio medio × (1 − merma y comisión %) − flete (COP/kg), calculada con el **último precio de cada plaza**, no con el promedio histórico. Es una **referencia de ingreso neto**, no un precio garantizado. La merma/comisión y el flete son supuestos editables que deben calibrarse con productores y transportadores en la plaza de Mariquita.
+* **Paridad en finca** = precio medio × (1 − merma y comisión %) − flete (COP/kg), calculada con el **último precio de cada plaza**, no con el promedio histórico. Es una **referencia de ingreso neto**, no un precio garantizado. El flete por plaza se toma del SICE-TAC (Ministerio de Transporte, periodo 2026-12-01) y se reparte entre la carga del camión (`src/transform/fletes.py`, actualizar cada mes). La merma/comisión y la carga son supuestos editables que deben calibrarse con productores y transportadores en la plaza de Mariquita.
 * **Prima por calidad** = (máx − mín) / mín, solo donde la fuente publica precios por calidad.
 * **Cobertura:** el tablero advierte cuando el histórico tiene menos de 7 fechas; las tendencias solo son confiables cuando se acumulan boletines diarios.
 

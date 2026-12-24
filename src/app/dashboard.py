@@ -15,6 +15,7 @@ from src.app.formatos import formato_cop, formato_pct
 from src.app.informe_pdf import generar_pdf_informe
 from src.database import db_setup
 from src.transform.analisis_economico import obtener_indicadores_economicos, ultimo_precio_por_mercado
+from src.transform.fletes import CAPACIDAD_T, PERIODO_SICETAC, fletes_por_kg
 
 st.set_page_config(
     page_title="Inteligencia de Mercados - Mariquita",
@@ -56,7 +57,7 @@ def cargar_datos_mercado() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=600)
-def calcular_indicadores(flete: float, otros_costos_pct: float, plaza: str | None) -> pd.DataFrame:
+def calcular_indicadores(flete: dict[str, float], otros_costos_pct: float, plaza: str | None) -> pd.DataFrame:
     return obtener_indicadores_economicos(flete, otros_costos_pct, plaza)
 
 
@@ -264,7 +265,11 @@ def main() -> None:
 
     c_flete, c_costos, c_plaza = st.columns(3)
     with c_flete:
-        costo_flete = st.slider("Flete hacia la central (COP/kg):", min_value=100, max_value=600, value=280, step=20)
+        carga_t = st.number_input(
+            "Carga total del camión (toneladas):", min_value=0.5, max_value=CAPACIDAD_T, value=CAPACIDAD_T, step=0.5,
+            help="Sume la carga de todos los que comparten el viaje. Con menos carga, el flete por kilo sube.",
+        )
+        fletes = fletes_por_kg(float(carga_t))
     with c_costos:
         otros_costos_pct = st.number_input(
             "Merma y comisión de venta (% del precio):", min_value=0.0, max_value=50.0, value=0.0, step=1.0,
@@ -275,13 +280,20 @@ def main() -> None:
         plaza_sel = st.selectbox("Precio de referencia:", opciones_plaza)
     plaza_param = None if plaza_sel == "Promedio de plazas" else plaza_sel
 
-    df_eco = calcular_indicadores(float(costo_flete), float(otros_costos_pct), plaza_param)
+    st.caption(
+        "Flete por kg (SICE-TAC, " + PERIODO_SICETAC + "): "
+        + " | ".join(f"{plaza}: {formato_cop(valor)}" for plaza, valor in fletes.items())
+    )
+
+    df_eco = calcular_indicadores(fletes, float(otros_costos_pct), plaza_param)
     fila_eco = df_eco[df_eco["nombre_comercial"] == prod_seleccionado] if not df_eco.empty else pd.DataFrame()
 
+    costo_flete = float(pd.Series(fletes).mean()) if plaza_param is None else fletes[plaza_param]
     if fila_eco.empty:
         st.info("Este producto no tiene precio en la plaza de referencia elegida.")
     else:
         r = fila_eco.iloc[0]
+        costo_flete = float(r["flete_prom_kg"])
         e1, e2, e3 = st.columns(3)
         e1.metric(
             "Paridad en finca (kg)", formato_cop(r["precio_neto_paridad_finca_kg"]),
@@ -344,7 +356,7 @@ def main() -> None:
     )
 
     clave_informe = (
-        prod_seleccionado, int(cantidad_empaques), int(costo_flete),
+        prod_seleccionado, int(cantidad_empaques), float(carga_t),
         float(otros_costos_pct), plaza_sel, str(fecha_reciente.date()),
     )
     if st.button("⚙️ Generar informe PDF"):

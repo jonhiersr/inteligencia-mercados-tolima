@@ -17,6 +17,47 @@ from src.database import db_setup
 from src.transform.analisis_economico import obtener_indicadores_economicos, ultimo_precio_por_mercado
 from src.transform.fletes import CAPACIDAD_T, PERIODO_SICETAC, fletes_por_kg
 
+# --- Estilo común de los gráficos (fondo igual al de la app, texto claro y de buen tamaño) ---
+FONDO_GRAFICO = "#0e1117"
+TEXTO = "#f1f5f9"
+TEXTO_SUAVE = "#cbd5e1"
+REJILLA = "#273043"
+COLORES_PLAZA = {  # contrastan entre sí y con el fondo; no dependen solo del rojo/verde
+    "Corabastos S.A.": "#38bdf8",
+    "Plaza de Mercado La 21 (SIPSA)": "#fbbf24",
+}
+COLORES_CALIDAD = {
+    "Calidad Primera (Mín)": "#a78bfa",
+    "Precio Medio": "#38bdf8",
+    "Calidad Extra (Máx)": "#34d399",
+}
+
+
+def aplicar_estilo(fig, titulo: str, alto: int = 460):
+    """Leyenda horizontal bajo el título, sin recuadro, con letra grande y clara."""
+    fig.update_layout(
+        template="plotly_dark",
+        height=alto,
+        separators=",.",  # formato colombiano: $2.750
+        paper_bgcolor=FONDO_GRAFICO,
+        plot_bgcolor=FONDO_GRAFICO,
+        font=dict(family="Inter, Segoe UI, sans-serif", size=14, color=TEXTO),
+        title=dict(text=f"<b>{titulo}</b>", font=dict(size=17, color=TEXTO), x=0, xanchor="left", y=0.97),
+        legend=dict(
+            orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
+            bgcolor="rgba(0,0,0,0)", borderwidth=0, title_text="",
+            font=dict(size=14, color=TEXTO), itemsizing="constant",
+        ),
+        hoverlabel=dict(bgcolor="#1e293b", bordercolor="#475569", font=dict(size=14, color=TEXTO)),
+        margin=dict(t=105, b=50, l=70, r=30),
+        xaxis=dict(showgrid=False, linecolor="#475569", tickfont=dict(size=13, color=TEXTO_SUAVE),
+                   title_font=dict(size=14, color=TEXTO_SUAVE)),
+        yaxis=dict(gridcolor=REJILLA, zeroline=False, tickformat="$,.0f",
+                   tickfont=dict(size=13, color=TEXTO_SUAVE), title_font=dict(size=14, color=TEXTO_SUAVE)),
+    )
+    return fig
+
+
 st.set_page_config(
     page_title="Inteligencia de Mercados - Mariquita",
     page_icon="🌱",
@@ -187,67 +228,55 @@ def main() -> None:
             y=cols_series,
             barmode="group",
             text_auto="$,.0f",
-            title=f"Comparativa de Precios por Calidad y Plaza — {prod_seleccionado}",
-            labels={"value": "Precio por kg (COP)", "mercado": "", "variable": "Calidad:"},
-            color_discrete_map={
-                "Calidad Primera (Mín)": "#94a3b8",
-                "Precio Medio": "#38bdf8",
-                "Calidad Extra (Máx)": "#34d399",
-            },
+            labels={"value": "Precio por kg (COP)", "mercado": "", "variable": ""},
+            color_discrete_map=COLORES_CALIDAD,
         )
         fig_barras.update_traces(
             textposition="outside",
-            textfont=dict(size=13, color="#ffffff", family="sans-serif"),
-            marker_line_color="#0f172a",
-            marker_line_width=1.5,
+            textfont=dict(size=14, color=TEXTO),
+            marker_line_width=0,
             cliponaxis=False,
+            hovertemplate="%{x}<br>%{fullData.name}: <b>%{y:$,.0f}</b> /kg<extra></extra>",
         )
-        fig_barras.update_layout(
-            template="plotly_dark",
-            bargap=0.35,
-            bargroupgap=0.12,
-            height=450,
-            plot_bgcolor="#0f172a",
-            paper_bgcolor="#0f172a",
-            font=dict(color="#ffffff"),
-            title=dict(font=dict(size=16, color="#ffffff"), x=0.02, y=0.95),
-            legend=dict(
-                bgcolor="#1e293b", bordercolor="#475569", borderwidth=1,
-                font=dict(color="#ffffff", size=12), orientation="h",
-                yanchor="bottom", y=1.03, xanchor="right", x=1,
-            ),
-            xaxis=dict(tickfont=dict(size=13, color="#ffffff"), showgrid=False, linecolor="#475569"),
-            yaxis=dict(
-                tickformat="$,.0f",
-                range=[0, techo_y] if techo_y else None,
-                gridcolor="#1e293b",
-                title_font=dict(color="#e2e8f0"),
-                tickfont=dict(size=12, color="#e2e8f0"),
-            ),
-            margin=dict(t=95, b=45, l=65, r=30),
-        )
-        st.plotly_chart(fig_barras)
+        aplicar_estilo(fig_barras, f"Precios por calidad y plaza — {prod_seleccionado}")
+        fig_barras.update_layout(bargap=0.3, bargroupgap=0.08, yaxis_range=[0, techo_y] if techo_y else None)
+        fig_barras.update_xaxes(tickfont=dict(size=15, color=TEXTO))
+        st.plotly_chart(fig_barras, theme=None, config={"displaylogo": False})
         if df_grafico[["Calidad Primera (Mín)", "Calidad Extra (Máx)"]].isna().all(axis=1).any():
             st.caption("Las plazas sin barras de calidad no publican precios por calidad (solo precio medio).")
 
     with tab2:
         serie = df_prod.groupby(["fecha_captura", "mercado"], as_index=False)["precio_medio_kg"].mean()
         if serie["fecha_captura"].nunique() > 1:
+            serie = serie.sort_values("fecha_captura")
             fig_linea = px.line(
-                serie.sort_values("fecha_captura"),
+                serie,
                 x="fecha_captura",
                 y="precio_medio_kg",
                 color="mercado",
                 markers=True,
-                title=f"Evolución del Precio Medio — {prod_seleccionado} ($/kg)",
-                labels={"fecha_captura": "Fecha del Boletín", "precio_medio_kg": "Precio Medio (COP/kg)",
-                        "mercado": "Mercado"},
+                labels={"fecha_captura": "Fecha del boletín", "precio_medio_kg": "Precio medio (COP/kg)",
+                        "mercado": ""},
+                color_discrete_map=COLORES_PLAZA,
             )
-            fig_linea.update_layout(
-                template="plotly_dark", plot_bgcolor="#0f172a", paper_bgcolor="#0f172a",
-                font=dict(color="#ffffff"), yaxis_tickformat="$,.0f",
+            fig_linea.update_traces(
+                line=dict(width=3.5),
+                marker=dict(size=9, line=dict(width=2, color=FONDO_GRAFICO)),
+                hovertemplate="%{fullData.name}: <b>%{y:$,.0f}</b> /kg<extra></extra>",
             )
-            st.plotly_chart(fig_linea)
+            # Último precio de cada plaza escrito al final de su línea
+            for mercado, grupo in serie.groupby("mercado"):
+                fila = grupo.iloc[-1]
+                fig_linea.add_annotation(
+                    x=fila["fecha_captura"], y=fila["precio_medio_kg"], text=f"<b>{formato_cop(fila['precio_medio_kg'])}</b>",
+                    showarrow=False, xanchor="left", xshift=10,
+                    font=dict(size=14, color=COLORES_PLAZA.get(mercado, TEXTO)),
+                )
+            aplicar_estilo(fig_linea, f"Evolución del precio medio — {prod_seleccionado}")
+            fig_linea.update_layout(hovermode="x unified", margin=dict(r=90))
+            fig_linea.update_xaxes(tickformat="%d/%m", dtick=86_400_000 * 2, showspikes=True,
+                                   spikecolor="#64748b", spikethickness=1)
+            st.plotly_chart(fig_linea, theme=None, config={"displaylogo": False})
         else:
             st.info(
                 "ℹ️ Solo hay datos de **una jornada** para este producto. "

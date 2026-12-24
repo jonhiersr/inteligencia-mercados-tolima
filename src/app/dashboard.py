@@ -244,6 +244,10 @@ def main() -> None:
         aplicar_estilo(fig_barras, f"Precios por calidad y plaza — {prod_seleccionado}")
         fig_barras.update_layout(bargap=0.3, bargroupgap=0.08, yaxis_range=[0, techo_y] if techo_y else None)
         fig_barras.update_xaxes(tickfont=dict(size=15, color=TEXTO))
+        # Recuadro del cursor del mismo color de la barra, con letra oscura (contraste alto)
+        for traza in fig_barras.data:
+            traza.hoverlabel = dict(bgcolor=traza.marker.color, bordercolor="#ffffff",
+                                    font=dict(size=15, color="#0f172a"))
         st.plotly_chart(fig_barras, theme=None, config={"displaylogo": False})
         if df_grafico[["Calidad Primera (Mín)", "Calidad Extra (Máx)"]].isna().all(axis=1).any():
             st.caption("Las plazas sin barras de calidad no publican precios por calidad (solo precio medio).")

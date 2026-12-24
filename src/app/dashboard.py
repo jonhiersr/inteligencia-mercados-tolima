@@ -293,7 +293,7 @@ def main() -> None:
     st.divider()
 
     # --- 5. INDICADORES ECONÓMICOS ---
-    st.markdown("### 5. Indicadores Económicos: Paridad en Finca y Prima de Calidad")
+    st.markdown("### 5. Indicadores Económicos: Precio de Referencia Neto y Prima de Calidad")
     st.caption(
         "Referencia de ingreso neto en San Sebastián de Mariquita: precio mayorista menos merma/comisión y flete. "
         "No es un precio garantizado; los supuestos deben validarse con productores y transportadores."
@@ -332,11 +332,11 @@ def main() -> None:
         costo_flete = float(r["flete_prom_kg"])
         e1, e2, e3 = st.columns(3)
         e1.metric(
-            "Paridad en finca (kg)", formato_cop(r["precio_neto_paridad_finca_kg"]),
+            "Precio de referencia neto (kg)", formato_cop(r["precio_neto_paridad_finca_kg"]),
             delta=f"-{formato_cop(costo_flete)} flete", delta_color="inverse",
         )
         e2.metric(
-            f"Paridad {unidad_local}", formato_cop(r["paridad_empaque_finca_cop"]),
+            f"Precio neto {unidad_local}", formato_cop(r["paridad_empaque_finca_cop"]),
             help="Ingreso neto de referencia por empaque, después de flete y costos.",
         )
         e3.metric(
@@ -355,8 +355,8 @@ def main() -> None:
                     "Producto": df_eco["nombre_comercial"],
                     "Empaque Local": df_eco["unidad_local"],
                     "Mayorista ($/kg)": df_eco["precio_medio_prom"].apply(formato_cop),
-                    "Paridad Finca ($/kg)": df_eco["precio_neto_paridad_finca_kg"].apply(formato_cop),
-                    "Paridad Empaque ($)": df_eco["paridad_empaque_finca_cop"].apply(formato_cop),
+                    "Precio Neto ($/kg)": df_eco["precio_neto_paridad_finca_kg"].apply(formato_cop),
+                    "Precio Neto Empaque ($)": df_eco["paridad_empaque_finca_cop"].apply(formato_cop),
                     "Prima Calidad": df_eco["prima_calidad_pct"].apply(lambda x: formato_pct(x, 2)),
                     "Plazas": df_eco["n_plazas"],
                 }
@@ -388,7 +388,7 @@ def main() -> None:
     st.markdown("### 6. Descarga de Informe Ejecutivo")
     st.caption(
         "Reporte en PDF con precios mayoristas, comparativa entre plazas, tu simulación de venta y la matriz de "
-        "paridad en finca. Pulsa «Generar» y luego descarga."
+        "precio de referencia neto. Pulsa «Generar» y luego descarga."
     )
 
     clave_informe = (

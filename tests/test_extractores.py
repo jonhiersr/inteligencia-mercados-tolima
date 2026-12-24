@@ -99,6 +99,43 @@ def test_sipsa_sin_encabezado_no_inventa_min_max():
     assert df["precio_min_kg"].isna().all() and df["precio_max_kg"].isna().all()
 
 
+def _excel_sipsa_matriz(ruta: Path, con_ibague: bool) -> None:
+    """Formato real del anexo diario (valores del 4-dic-2026): ciudades en columnas."""
+    filas = [
+        [None] * 7,
+        ["Viernes 4 de diciembre de 2026"] + [None] * 6,
+        ["Precio $/Kg", "Cúcuta, Cenabastos", None, "Ibagué, \nLa 21", None, "Villavicencio, CAV", None],
+        [None, "Precio", "Var %", "Precio", "Var %", "Precio", "Var %"],
+        ["Frutas frescas"] + [None] * 6,
+        ["Limón común", 5417, -0.06, 2143, 0.1, 3950, 0.03],
+        ["Papaya Maradol", 2792, 0.16, "n.d.", "n.d.", 2025, -0.05],
+        ["Plátano hartón verde", 3875, -0.01, 2350, -0.01, 3280, 0.04],
+    ]
+    if not con_ibague:
+        filas = [f[:3] + f[5:] for f in filas]
+    pd.DataFrame(filas).to_excel(ruta, header=False, index=False)
+
+
+def test_sipsa_matriz_lee_la_columna_de_ibague_y_no_la_ultima():
+    with tempfile.TemporaryDirectory() as d:
+        ruta = Path(d) / "Anexo.xlsx"
+        _excel_sipsa_matriz(ruta, con_ibague=True)
+        df = SipsaExtractor()._parsear_excel_sipsa(ruta, "2000-01-01")
+    # La papaya es "n.d." en Ibagué: no se toma el precio de otra ciudad.
+    assert dict(zip(df["producto_origen"], df["precio_medio_kg"])) == {
+        "LIMON COMUN": 2143, "PLATANO HARTON VERDE": 2350,
+    }
+    assert (df["fecha_extraccion"] == "2026-12-04").all()
+
+
+def test_sipsa_matriz_sin_ibague_no_carga_otra_ciudad():
+    with tempfile.TemporaryDirectory() as d:
+        ruta = Path(d) / "Anexo.xlsx"
+        _excel_sipsa_matriz(ruta, con_ibague=False)
+        df = SipsaExtractor()._parsear_excel_sipsa(ruta, "2000-01-01")
+    assert df.empty
+
+
 def test_corabastos_fila_real_aguacate_pieles_verdes_por_tonelada():
     """Fila real del boletín: cantidad 1000 (kg) y precios con coma como separador de miles."""
     ext = CorabastosExtractor()

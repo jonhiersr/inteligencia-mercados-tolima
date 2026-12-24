@@ -111,8 +111,8 @@ def generar_pdf_informe(
         pdf.ln()
     pdf.ln(4)
 
-    # 3. Simulación y paridad
-    _seccion(pdf, "3. SIMULACIÓN DE VENTA Y PARIDAD EN FINCA (REFERENCIA)")
+    # 3. Simulación y precio de referencia neto
+    _seccion(pdf, "3. SIMULACIÓN DE VENTA Y PRECIO DE REFERENCIA NETO")
     _par(pdf, f"Carga simulada: {cantidad_empaques} und ({cantidad_empaques * factor_kg:,.1f} kg)",
          f"Valor bruto en central: {formato_cop(ingreso_bruto)} COP")
     _par(pdf, f"Flete estimado: {formato_cop(costo_flete)} COP/kg",
@@ -121,8 +121,8 @@ def generar_pdf_informe(
         fila = df_eco[df_eco["nombre_comercial"] == producto]
         if not fila.empty:
             r = fila.iloc[0]
-            _par(pdf, f"Paridad en finca: {formato_cop(r['precio_neto_paridad_finca_kg'])} COP/kg",
-                 f"Paridad por empaque: {formato_cop(r['paridad_empaque_finca_cop'])} COP")
+            _par(pdf, f"Precio de referencia neto: {formato_cop(r['precio_neto_paridad_finca_kg'])} COP/kg",
+                 f"Precio neto por empaque: {formato_cop(r['paridad_empaque_finca_cop'])} COP")
             _par(pdf, f"Prima calidad extra: {formato_pct(r['prima_calidad_pct'], 2)}")
     pdf.ln(4)
 
@@ -130,7 +130,7 @@ def generar_pdf_informe(
     if not df_eco.empty:
         _seccion(pdf, "4. MATRIZ ECONÓMICA CONSOLIDADA (CANASTA MARIQUITA)")
         cols = [("Producto", 52, ""), ("Empaque local", 35, ""), ("Mayorista/kg", 26, "R"),
-                ("Finca/kg", 26, "R"), ("Finca/empaque", 28, "R"), ("Prima extra", 23, "R")]
+                ("Neto/kg", 26, "R"), ("Neto/empaque", 28, "R"), ("Prima extra", 23, "R")]
         _encabezado_tabla(pdf, cols, tam=8.5)
         for _, r in df_eco.iterrows():
             valores = [str(r["nombre_comercial"])[:27], str(r["unidad_local"])[:18],
@@ -147,7 +147,7 @@ def generar_pdf_informe(
         0, 4.5,
         _t(
             "Fuentes: DANE - SIPSA y Corporación de Abastos (Corabastos S.A.). N/D = la fuente no publica el dato. "
-            "La paridad en finca es una referencia de ingreso neto (precio mayorista menos flete y costos "
+            "El precio de referencia neto es una estimación de ingreso neto (precio mayorista menos flete y costos "
             "estimados), no un precio garantizado. La prima por calidad solo se calcula donde la fuente "
             "publica precios por calidad."
         ),

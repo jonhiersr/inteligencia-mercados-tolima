@@ -395,7 +395,10 @@ def main() -> None:
         prod_seleccionado, int(cantidad_empaques), float(carga_t),
         float(otros_costos_pct), plaza_sel, str(fecha_reciente.date()),
     )
-    if st.button("⚙️ Generar informe PDF"):
+    col_d1, col_d2, col_d3 = st.columns(3, vertical_alignment="center")
+    with col_d1:
+        generar = st.button("⚙️ Generar informe PDF", use_container_width=True)
+    if generar:
         with st.spinner("Generando PDF..."):
             st.session_state["informe_pdf"] = {
                 "clave": clave_informe,
@@ -420,26 +423,26 @@ def main() -> None:
             }
 
     informe = st.session_state.get("informe_pdf")
-    col_d1, col_d2 = st.columns(2)
-    with col_d1:
+    with col_d2:
         if informe and informe["clave"] == clave_informe:
             st.download_button(
                 "📕 Descargar Informe Ejecutivo (.PDF)",
                 data=informe["bytes"],
                 file_name=f"Informe_Mercados_Mariquita_{datetime.now():%Y%m%d}.pdf",
                 mime="application/pdf",
+                use_container_width=True,
             )
         elif informe:
             st.caption("Cambiaste los parámetros: vuelve a generar el informe.")
-    with col_d2:
+    with col_d3:
         if not df_eco.empty:
             st.download_button(
                 "📊 Descargar Matriz Económica (.CSV)",
                 data=df_eco.to_csv(index=False).encode("utf-8-sig"),
                 file_name=f"Matriz_Economica_Mariquita_{datetime.now():%Y%m%d}.csv",
                 mime="text/csv",
+                use_container_width=True,
             )
-
 
 if __name__ == "__main__":
     main()

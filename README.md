@@ -15,7 +15,7 @@ El sistema recolecta, estandariza y analiza las cotizaciones mayoristas de **Cor
 
 * **Automatizar la captura de datos (ETL):** Extraer los boletines oficiales de precios mayoristas sin intervención manual.
 * **Estandarizar unidades locales:** Convertir cotizaciones mayoristas (`$/kg`) al empaque usado por los productores del Norte del Tolima.
-* **Calcular indicadores económicos:** Estimar la **Paridad en Finca** (precio mayorista menos merma/comisión y flete) y la **Prima por Calidad Extra** (donde la fuente publica precios por calidad).
+* **Calcular indicadores económicos:** Estimar el **Precio de referencia neto** (precio mayorista menos merma/comisión y flete) y la **Prima por Calidad Extra** (donde la fuente publica precios por calidad).
 * **Democratizar el acceso a la información:** Tablero interactivo para móvil y escritorio, con simulación de ventas y exportación a **PDF** y **CSV**.
 
 ---
@@ -42,7 +42,7 @@ inteligencia-mercados-tolima/
 │   │   ├── corabastos_pdf.py                  # Boletines PDF de Corabastos
 │   │   └── sipsa_scraper.py                   # Anexos Excel DANE - SIPSA
 │   └── transform/
-│       ├── analisis_economico.py              # Paridad en finca y prima por calidad
+│       ├── analisis_economico.py              # Precio de referencia neto y prima por calidad
 │       └── etl_mariquita.py                   # Pipeline: extraer, limpiar, cargar, exportar
 ├── tests/                                     # Pruebas que no usan la red
 ├── requirements.txt / requirements-dev.txt
@@ -92,7 +92,7 @@ El ETL termina con código de salida 1 si **ninguna** fuente respondió, para qu
 
 * **Corabastos:** el boletín trae precio Extra y Primera por empaque. El rango por kg se obtiene dividiendo cada precio entre la cantidad del empaque, y el **precio medio** es el punto medio entre ambas calidades. El extractor contrasta el resultado con el precio por unidad que publica el boletín y descarta los valores fuera de rango.
 * **DANE - SIPSA:** se toma el precio que el anexo publica para Ibagué. Si el anexo trae mínimo y máximo (se detectan por encabezado) se cargan; **si no los trae quedan vacíos (N/D). No se inventan rangos.** La fecha del anexo se lee del archivo; si no aparece, se usa la fecha de descarga y queda registrado en la bitácora.
-* **Paridad en finca** = precio medio × (1 − merma y comisión %) − flete (COP/kg), calculada con el **último precio de cada plaza**, no con el promedio histórico. Es una **referencia de ingreso neto**, no un precio garantizado. El flete por plaza se toma del SICE-TAC (Ministerio de Transporte, periodo 2026-12-01) y se reparte entre la carga del camión (`src/transform/fletes.py`, actualizar cada mes). La merma/comisión y la carga son supuestos editables que deben calibrarse con productores y transportadores en la plaza de Mariquita.
+* **Precio de referencia neto** = precio medio × (1 − merma y comisión %) − flete (COP/kg), calculada con el **último precio de cada plaza**, no con el promedio histórico. Es una **referencia de ingreso neto**, no un precio garantizado. El flete por plaza se toma del SICE-TAC (Ministerio de Transporte, periodo 2026-12-01) y se reparte entre la carga del camión (`src/transform/fletes.py`, actualizar cada mes). La merma/comisión y la carga son supuestos editables que deben calibrarse con productores y transportadores en la plaza de Mariquita.
 * **Prima por calidad** = (máx − mín) / mín, solo donde la fuente publica precios por calidad.
 * **Cobertura:** el tablero advierte cuando el histórico tiene menos de 7 fechas; las tendencias solo son confiables cuando se acumulan boletines diarios.
 

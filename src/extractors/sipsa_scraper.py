@@ -41,6 +41,48 @@ def _valor_precio(valor: object) -> float | None:
     return float(num) if PRECIO_MIN_VALIDO <= num <= PRECIO_MAX_VALIDO else None
 
 
+def leer_matriz_ibague(df_raw: pd.DataFrame, fecha: str) -> list[dict] | None:
+    """Lee el anexo diario del DANE: matriz de productos (filas) por ciudades (columnas).
+
+    Cada ciudad ocupa dos columnas ("Precio" y "Var %") y la posición de Ibagué cambia según qué
+    ciudades reportaron ese día, por lo que se ubica por su encabezado y nunca por posición.
+    Devuelve None si la hoja no tiene este formato, y [] si lo tiene pero Ibagué no reportó.
+    """
+    for i in range(min(15, len(df_raw) - 1)):
+        subtitulos = [normalizar_texto(v) for v in df_raw.iloc[i + 1]]
+        if "PRECIO" not in subtitulos or not any(s.startswith("VAR") for s in subtitulos):
+            continue
+
+        columna = next(
+            (
+                j for j, ciudad in enumerate(df_raw.iloc[i])
+                if "IBAGUE" in normalizar_texto(ciudad) and subtitulos[j] == "PRECIO"
+            ),
+            None,
+        )
+        if columna is None:
+            return []
+
+        registros: list[dict] = []
+        for _, fila in df_raw.iloc[i + 2:].iterrows():
+            clasificacion = clasificar_producto(fila.iloc[0])
+            precio = _valor_precio(fila.iloc[columna])  # "n.d." -> None
+            if clasificacion is None or precio is None:
+                continue
+            registros.append(
+                {
+                    "fecha_extraccion": fecha,
+                    "id_producto": clasificacion[0],
+                    "producto_origen": normalizar_texto(fila.iloc[0]),
+                    "precio_min_kg": None,
+                    "precio_max_kg": None,
+                    "precio_medio_kg": precio,
+                }
+            )
+        return registros
+    return None
+
+
 class SipsaExtractor:
     def __init__(self) -> None:
         RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -101,10 +143,9 @@ class SipsaExtractor:
     def _parsear_excel_sipsa(self, ruta_xl: Path, fecha_defecto: str) -> pd.DataFrame:
         registros: list[dict] = []
         fecha_archivo = detectar_fecha(ruta_xl.name)
-        xl = pd.ExcelFile(ruta_xl, engine="openpyxl")
+        hojas = pd.read_excel(ruta_xl, sheet_name=None, header=None, engine="openpyxl")
 
-        for hoja in xl.sheet_names:
-            df_raw = xl.parse(hoja, header=None)
+        for hoja, df_raw in hojas.items():
             if df_raw.empty or len(df_raw) < 5:
                 continue
 
@@ -118,7 +159,13 @@ class SipsaExtractor:
                 )
             fecha = fecha_hoja or fecha_defecto
 
-            registros.extend(self._parsear_hoja(df_raw, fecha))
+            matriz = leer_matriz_ibague(df_raw, fecha)
+            if matriz is None:
+                registros.extend(self._parsear_hoja(df_raw, fecha))
+            else:
+                if not matriz:
+                    logger.info("SIPSA %s: el anexo no trae precios de Ibagué para el catálogo.", ruta_xl.name)
+                registros.extend(matriz)
 
         if not registros:
             return pd.DataFrame(columns=COLUMNAS_SALIDA)

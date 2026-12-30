@@ -1,11 +1,11 @@
 ﻿categoria_economica,nombre_comercial,unidad_local,factor_conversion_kg,fecha_referencia,n_plazas,precio_min_prom,precio_medio_prom,precio_max_prom,prima_calidad_pct,flete_prom_kg,valor_empaque_local,precio_neto_paridad_finca_kg,paridad_empaque_finca_cop
 Agroindustria,Panela Redonda / Cuadrada,Caja (24 kg),24.0,2026-12-29,1,4500.0,4500.0,4500.0,0.0,123.65,108000.0,4376.35,105032.0
-Cítricos,Limón Tahití / Común,Bulto (45 kg),45.0,2026-12-29,2,3357.14,3211.285,4285.71,27.66,99.08000000000001,144508.0,3112.2,140049.0
+Cítricos,Limón Tahití / Común,Bulto (45 kg),45.0,2026-12-30,2,3357.14,3294.535,4285.71,27.66,99.08000000000001,148254.0,3195.46,143796.0
 Cítricos,Naranja Valencia / Tangelo,Bulto (50 kg),50.0,2026-12-29,1,3100.0,3150.0,3200.0,3.23,123.65,157500.0,3026.35,151318.0
 Frutas Tropicales,Aguacate Hass,Canastilla (20 kg),20.0,2026-12-29,1,7500.0,7750.0,8000.0,6.67,123.65,155000.0,7626.35,152527.0
 Frutas Tropicales,Aguacate Papelillo / Lorena,Canastilla (22 kg),22.0,2026-12-29,1,6500.0,6750.0,7000.0,7.69,123.65,148500.0,6626.35,145780.0
 Frutas Tropicales,Guanábana,Canastilla (20 kg),20.0,2026-12-29,1,4500.0,4750.0,5000.0,11.11,123.65,95000.0,4626.35,92527.0
 Frutas Tropicales,Papaya Maradol / Melona,Canastilla (24 kg),24.0,2026-12-29,1,1833.33,1888.88,1944.44,6.06,123.65,45333.0,1765.23,42366.0
 Hortalizas,Tomate Chonto / Larga Vida,Canastilla (22 kg),22.0,2026-12-29,1,2300.0,2900.0,3500.0,52.17,123.65,63800.0,2776.35,61080.0
-Permanentes,Plátano Hartón Verde,Racimo (25 kg),25.0,2026-12-29,2,3750.0,3134.0675,4090.91,9.09,99.08000000000001,78352.0,3034.99,75875.0
+Permanentes,Plátano Hartón Verde,Racimo (25 kg),25.0,2026-12-30,2,3750.0,3254.5675,4090.91,9.09,99.08000000000001,81364.0,3155.49,78887.0
 Transitorios,Yuca Armenia / Llanera,Bolsa (30 kg),30.0,2026-12-29,1,2166.67,2250.0,2333.33,7.69,123.65,67500.0,2126.35,63790.0
